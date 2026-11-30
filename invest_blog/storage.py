@@ -39,6 +39,12 @@ class DraftStore:
 
             db.execute("CREATE TABLE IF NOT EXISTS editorial_publish_requests (draft_id INTEGER PRIMARY KEY REFERENCES drafts(id), revision INTEGER NOT NULL, requested_at TEXT NOT NULL)")
 
+            # Retire old weekly-plan drafts using the same tombstone as queue removal.
+            db.execute("""DELETE FROM editorial_publish_requests WHERE draft_id IN
+                        (SELECT id FROM drafts WHERE kind='plan')""")
+            db.execute("""UPDATE drafts SET state='deleted',scheduled_at=NULL,revision=revision+1
+                          WHERE kind='plan' AND state NOT IN ('deleted','published','publishing')""")
+
     def _connect(self):
         db = sqlite3.connect(self.path, timeout=20)
         db.row_factory = sqlite3.Row
@@ -61,11 +67,11 @@ class DraftStore:
 
     def list_recent(self, limit: int = 10) -> list[sqlite3.Row]:
         with self._connect() as db:
-            return db.execute("SELECT * FROM drafts WHERE state != 'deleted' ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+            return db.execute("SELECT * FROM drafts WHERE state != 'deleted' AND kind != 'plan' ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
 
     def unsent(self) -> list[sqlite3.Row]:
         with self._connect() as db:
-            return db.execute("SELECT * FROM drafts WHERE sent_at IS NULL AND state != 'deleted' ORDER BY id LIMIT 25").fetchall()
+            return db.execute("SELECT * FROM drafts WHERE sent_at IS NULL AND state != 'deleted' AND kind != 'plan' ORDER BY id LIMIT 25").fetchall()
 
     def sent(self, draft_id: int) -> None:
         with self._connect() as db:

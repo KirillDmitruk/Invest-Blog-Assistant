@@ -144,7 +144,7 @@ def test_changes_and_history_are_account_scoped(store):
 
 def settings(path):
     return Settings(invest_token='fake', account_ids=('iis',), telegram_token='', telegram_chat_id=None,
-                    timezone=ZoneInfo('Europe/Moscow'), db_path=path, cbr_path=path.parent/'cbr.json',
+                    timezone=ZoneInfo('Europe/Moscow'), db_path=path,
                     startup_catchup=False, times={})
 
 

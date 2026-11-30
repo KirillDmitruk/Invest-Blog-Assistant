@@ -1,7 +1,6 @@
 from datetime import datetime,timezone,date,timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
-from pathlib import Path
 import pytest
 from invest_blog.pulse_editor import EditorialPostGenerator,write_prose,issuer_matches
 
@@ -35,7 +34,7 @@ class Api:
         raise AssertionError('Unexpected method')
 
 def test_rotation_excludes_history_and_initial_sber_without_private_model_data():
-    g=EditorialPostGenerator(Api(),('PRIVATE_ACCOUNT',),Path('unused'),recent_papers=('b',),avoid_tickers=('SBER',),news_loader=lambda *a:[],writer=prose)
+    g=EditorialPostGenerator(Api(),('PRIVATE_ACCOUNT',),recent_papers=('b',),avoid_tickers=('SBER',),news_loader=lambda *a:[],writer=prose)
     draft=g.paper(date.today())
     assert g.selected_paper_uid=='c' and 'Сбер' not in draft.body
     assert 'PRIVATE_ACCOUNT' not in draft.body and '[уточнить' not in draft.body
@@ -43,11 +42,11 @@ def test_rotation_excludes_history_and_initial_sber_without_private_model_data()
 
 def test_unavailable_ai_yields_honest_fact_card():
     def fail(*args):raise ValueError('unavailable')
-    g=EditorialPostGenerator(Api(),('private',),Path('unused'),news_loader=lambda *a:[],writer=fail)
+    g=EditorialPostGenerator(Api(),('private',),news_loader=lambda *a:[],writer=fail)
     draft=g.paper(date.today());assert 'ИИ сейчас недоступен' in draft.body and '100,00 ₽' in draft.body
 
 def test_exhausted_pool_does_not_repeat():
-    g=EditorialPostGenerator(Api(),('private',),Path('unused'),recent_papers=('a','b','c'),news_loader=lambda *a:[],writer=prose)
+    g=EditorialPostGenerator(Api(),('private',),recent_papers=('a','b','c'),news_loader=lambda *a:[],writer=prose)
     with pytest.raises(ValueError):g.paper(date.today())
 
 def test_stale_price_is_not_called_current():
@@ -56,7 +55,7 @@ def test_stale_price_is_not_called_current():
             value=super().call(s,m,p)
             if m=='GetLastPrices':value['lastPrices'][0]['time']=(datetime.now(timezone.utc)-timedelta(days=3)).isoformat()
             return value
-    g=EditorialPostGenerator(Stale(),('private',),Path('unused'),news_loader=lambda *a:[],writer=prose)
+    g=EditorialPostGenerator(Stale(),('private',),news_loader=lambda *a:[],writer=prose)
     with pytest.raises(ValueError):g.paper(date.today())
 
 def test_ai_cannot_inject_unprovided_numbers(monkeypatch):
@@ -74,7 +73,7 @@ def test_wrong_issuer_news_never_reaches_writer_or_post():
     def writer(facts,news):
         assert news==[]
         return prose(facts,news)
-    g=EditorialPostGenerator(Credit(),('private',),Path('unused'),
+    g=EditorialPostGenerator(Credit(),('private',),
         news_loader=lambda *a:[{'title':'ВУШ: свободный денежный поток вырос','url':'https://example.test','source':'test','published_at':datetime.now(timezone.utc).isoformat()}],writer=writer)
     body=g.paper(date.today()).body
     assert 'ВУШ' not in body and 'Что нового' not in body and 'Почему стоит присмотреться' not in body
@@ -90,7 +89,7 @@ def test_bond_quote_is_percent_and_only_future_coupon_is_displayed():
             v=super().call(s,m,p)
             if m=='GetLastPrices':v['lastPrices'][0]['price']={'units':'99','nano':500000000}
             return v
-    g=EditorialPostGenerator(Bonds(),('private',),Path('unused'),news_loader=lambda *a:[],writer=prose)
+    g=EditorialPostGenerator(Bonds(),('private',),news_loader=lambda *a:[],writer=prose)
     body=g.paper(date.today()).body
     assert '99,50% от номинала' in body and '1 000,00 ₽' in body and '20,00 ₽ на бумагу' in body
     assert '10,00 ₽ на бумагу' not in body and 'Возврат номинала частями: да' in body

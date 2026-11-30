@@ -10,7 +10,7 @@ export async function runScheduled(env,fetcher=fetch,now=Date.now()){
   }
   if(workflow==='pulse-drafts.yml'){
    const local=new Date(now+3*3600000),hour=local.getUTCHours(),day=local.getUTCDay();
-   const weekly=[1,3,5,6].includes(day)&&hour>=10&&hour<13;
+   const weekly=[3,5,6].includes(day)&&hour>=10&&hour<13;
    const monthly=local.getUTCDate()===1&&hour>=11&&hour<14;
    if(!weekly&&!monthly){result.skipped++;continue;}
   }

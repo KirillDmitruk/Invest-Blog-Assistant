@@ -10,16 +10,16 @@ from invest_blog.model import Draft
 
 
 @pytest.mark.parametrize('stamp,kinds',[
- ('2026-11-23T09:59:00',[]),('2026-11-23T10:00:00',['plan']),
+ ('2026-11-23T09:59:00',[]),('2026-11-23T10:00:00',[]),
  ('2026-11-25T10:00:00',['paper']),('2026-11-27T10:00:00',['glossary']),
  ('2026-11-28T10:00:00',['weekly']),('2026-12-01T11:00:00',['monthly']),
- ('2027-02-01T11:00:00',['plan','monthly']),('2026-11-23T13:00:00',[])])
+ ('2027-02-01T11:00:00',['monthly']),('2026-11-23T13:00:00',[])])
 def test_existing_moscow_schedule_is_preserved(stamp,kinds):
     assert due(datetime.fromisoformat(stamp).replace(tzinfo=ZoneInfo('Europe/Moscow')))==kinds
 
 
 def test_utc_trigger_is_converted_to_moscow():
-    assert due(datetime(2026,11,23,7,tzinfo=timezone.utc))==['plan']
+    assert due(datetime(2026,11,25,7,tzinfo=timezone.utc))==['paper']
     with pytest.raises(ValueError):due(datetime(2026,11,23,10))
 
 

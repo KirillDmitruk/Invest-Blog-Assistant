@@ -20,7 +20,7 @@ def app_data(tmp_path: Path):
     portfolio = PortfolioStore(db)
     store = DraftStore(db)
     app = create_app(db, timezone=ZoneInfo('Europe/Moscow'), times={
-        'plan': (8, 35), 'paper': (10, 10), 'glossary': (14, 0),
+        'paper': (10, 10), 'glossary': (14, 0),
         'weekly': (9, 45), 'monthly': (11, 5),
     })
     client = TestClient(app)
@@ -39,7 +39,7 @@ def test_routine_has_all_seven_days_with_real_config(app_data):
         'Понедельник', 'Вторник', 'Среда', 'Четверг',
         'Пятница', 'Суббота', 'Воскресенье',
     ]
-    assert [e['time'] for e in weekdays[0]['items']] == ['08:35']
+    assert weekdays[0]['items'] == []
     assert [e['time'] for e in weekdays[2]['items']] == ['10:10']
     assert [e['time'] for e in weekdays[4]['items']] == ['14:00']
     assert [e['time'] for e in weekdays[5]['items']] == ['09:45']
@@ -47,19 +47,19 @@ def test_routine_has_all_seven_days_with_real_config(app_data):
     assert routine['monthly'] == {
         'day': 1, 'kind': 'monthly', 'label': 'Ежемесячный отчёт', 'time': '11:05'
     }
-    assert len(WEEKLY_RULES) == 4
+    assert len(WEEKLY_RULES) == 3
     assert 'черновиков' in routine['note']
 
 
 def test_routine_defaults():
     routine = recurring_schedule()
-    assert routine['weekdays'][0]['items'][0]['time'] == '10:00'
+    assert routine['weekdays'][2]['items'][0]['time'] == '10:00'
     assert routine['monthly']['time'] == '11:00'
 
 
 def test_delete_removes_from_queue_and_unsent_and_is_idempotently_suppressed(app_data):
     store, portfolio, client, headers = app_data
-    did, _ = store.insert(Draft('plan', '2026-11-02', 'Черновик для понедельника'), scheduled=True)
+    did, _ = store.insert(Draft('paper', '2026-11-02', 'Черновик для среды'), scheduled=True)
     assert store.unsent()
     assert store.change_state(did, 'approved')
     assert store.queue_publish(did)
@@ -74,11 +74,39 @@ def test_delete_removes_from_queue_and_unsent_and_is_idempotently_suppressed(app
     assert all(r['id'] != did for r in client.get('/api/drafts').json())
     assert client.get(f'/api/editor/drafts/{did}').status_code == 404
     # Recurring job won't regenerate this intentionally removed post.
-    same_id, newly_created = store.insert(Draft('plan', '2026-11-02', 'Новый текст'), scheduled=True)
+    same_id, newly_created = store.insert(Draft('paper', '2026-11-02', 'Новый текст'), scheduled=True)
     assert same_id == did and newly_created is False
     assert store.get(did)['state'] == 'deleted'
-    day = ContentPlanner(portfolio, store).calendar(__import__('datetime').date(2026,11,2), 1)[0]
+    day = ContentPlanner(portfolio, store).calendar(__import__('datetime').date(2026,11,4), 1)[0]
     assert day['state'] == 'deleted'
+
+
+def test_retired_weekly_plan_is_unavailable_and_old_drafts_stay_in_storage(app_data):
+    store, _, client, headers = app_data
+    for state in ('new', 'approved', 'scheduled', 'published'):
+        did, _ = store.insert(Draft('plan', state, 'Старый текст'), scheduled=True)
+        with store._connect() as db:
+            db.execute("UPDATE drafts SET state=?, scheduled_at=? WHERE id=?",
+                       (state, '2026-11-02T07:00:00+00:00' if state == 'scheduled' else None, did))
+            if state == 'approved':
+                db.execute("INSERT INTO editorial_publish_requests VALUES(?,1,'2026-11-02')", (did,))
+
+    store = DraftStore(store.path)
+    with store._connect() as db:
+        rows = db.execute("SELECT state, body, scheduled_at FROM drafts ORDER BY id").fetchall()
+        assert [tuple(row) for row in rows] == [
+            ('deleted', 'Старый текст', None),
+            ('deleted', 'Старый текст', None),
+            ('deleted', 'Старый текст', None),
+            ('published', 'Старый текст', None),
+        ]
+        assert db.execute('SELECT COUNT(*) FROM editorial_publish_requests').fetchone()[0] == 0
+    assert store.pending_publications() == []
+    assert store.due_scheduled('2026-11-30T08:00:00+00:00') == []
+    assert store.unsent() == []
+    assert client.get('/api/drafts').json() == []
+    assert client.post('/api/editor/drafts', headers=headers,
+                       json={'kind': 'plan', 'period': 'week', 'body': 'Текст'}).status_code == 422
 
 
 def test_delete_scheduled_cancels_publication(app_data):

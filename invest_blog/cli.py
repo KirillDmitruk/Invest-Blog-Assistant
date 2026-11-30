@@ -23,7 +23,7 @@ from .model import money, fmt_money
 def main() -> None:
     parser = argparse.ArgumentParser(description="Invest Blog Assistant")
     parser.add_argument("action", choices=("bot", "accounts", "preview", "diagnose", "sync", "web", "audit", "bonds", "backfill", "risk", "performance", "placements", "tech-news", "vk-test", "vk-news", "tg-news", "tg-test", "iis-review", "tech-publisher", "trading-worker", "grok-connector"))
-    parser.add_argument("kind", nargs="?", choices=("weekly", "monthly", "plan", "paper", "glossary", "purchase"))
+    parser.add_argument("kind", nargs="?", choices=("weekly", "monthly", "paper", "glossary", "purchase"))
     parser.add_argument("--date", dest="date_string", help="Локальная дата YYYY-MM-DD для preview (брокерские данные — актуальные)")
     parser.add_argument("--start", help="Начало периода YYYY-MM-DD (для diagnose)")
     parser.add_argument("--end", help="Конец периода YYYY-MM-DD (для diagnose)")
@@ -204,7 +204,7 @@ def main() -> None:
         for note in report['warnings']:
             print(f"⚠️ {note}")
         return
-    generator = PostGenerator(api, settings.account_ids, settings.cbr_path)
+    generator = PostGenerator(api, settings.account_ids)
     day = date.fromisoformat(args.date_string) if args.date_string else datetime.now(settings.timezone).date()
     if args.action == "diagnose":
         start_default, end_default = previous_month(day)

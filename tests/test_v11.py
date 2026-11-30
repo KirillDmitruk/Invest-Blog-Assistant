@@ -169,7 +169,7 @@ def test_paper_history_selection(tmp_path):
     from invest_blog.posts import PostGenerator
     class HoldingApi(Api):
         def operations(self, aid, start, end):return []
-    gen=PostGenerator(HoldingApi(),('a',),tmp_path/'events.json',recent_papers=('B1',))
+    gen=PostGenerator(HoldingApi(),('a',),recent_papers=('B1',))
     generated=gen.paper(date(2026,10,28))
     assert gen.selected_paper_uid=='S1'
     assert 'Название S1' in generated.body

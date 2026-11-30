@@ -28,9 +28,9 @@ from .tech_news import TechNewsStore, TechNewsCollector
 log = logging.getLogger(__name__)
 # Avoid the token embedded in Telegram request URLs in INFO logs.
 logging.getLogger('httpx').setLevel(logging.WARNING)
-RUBRICS = ('weekly', 'monthly', 'plan', 'paper', 'glossary', 'purchase')
+RUBRICS = ('weekly', 'monthly', 'paper', 'glossary', 'purchase')
 HELP = ("🤖 Invest Blog Assistant\n\n"
-        "/weekly, /monthly, /plan, /paper, /glossary, /purchase — черновики\n"
+        "/weekly, /monthly, /paper, /glossary, /purchase — черновики\n"
         "/drafts — последние черновики; /show ID — показать\n"
         "/edit ID ТЕКСТ — заменить; /done ID — отметка ручной публикации\n"
         "/contentplan — темы и график; /queue — редакторская очередь; /cancel — отмена ввода\n"
@@ -55,7 +55,7 @@ class InvestBot:
 
     def _generate_sync(self, kind: str):
         api=TInvest(self.settings.invest_token, self.settings.timezone)
-        gen=PostGenerator(api, self.settings.account_ids, self.settings.cbr_path,
+        gen=PostGenerator(api, self.settings.account_ids,
                           recent_papers=tuple(self.portfolio_store.recent_topics('paper')),
                           recent_glossary=tuple(self.portfolio_store.recent_topics('glossary')))
         today=datetime.now(self.settings.timezone).date()

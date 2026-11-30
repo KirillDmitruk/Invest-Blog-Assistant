@@ -1,11 +1,8 @@
 from __future__ import annotations
 
-import json
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
-from pathlib import Path
-from typing import Iterable
 
 from .model import Draft, fmt_money, fmt_num, fmt_totals, group_amounts, iso_day, money, quotation
 from .tinvest import TInvest, TInvestError
@@ -51,25 +48,20 @@ def d(value: date) -> str:
     return value.strftime("%d.%m.%Y")
 
 
-def is_event_in_window(day: date | None, first: date, last: date) -> bool:
-    return day is not None and first <= day <= last
-
-
 class PostGenerator:
-    def __init__(self, api: TInvest, accounts: tuple[str, ...], events_path: Path,
+    def __init__(self, api: TInvest, accounts: tuple[str, ...], *,
                  recent_papers: tuple[str, ...] = (), recent_glossary: tuple[str, ...] = ()):
         if not accounts:
             raise ValueError("Не заданы ID счетов")
         self.api = api
         self.accounts = accounts
-        self.events_path = events_path
         self.recent_papers = recent_papers
         self.recent_glossary = recent_glossary
         self.selected_glossary_topic: str | None = None
         self.selected_paper_uid: str | None = None
 
     def generate(self, kind: str, today: date) -> Draft:
-        handlers = {"weekly": self.weekly, "monthly": self.monthly, "plan": self.plan,
+        handlers = {"weekly": self.weekly, "monthly": self.monthly,
                     "paper": self.paper, "glossary": self.glossary, "purchase": self.purchase}
         if kind not in handlers:
             raise ValueError(f"Неизвестная рубрика {kind}")
@@ -148,68 +140,6 @@ class PostGenerator:
     def monthly(self, today: date) -> Draft:
         start, end = previous_month(today)
         return Draft("monthly", start.strftime("%Y-%m"), self.render_ledger(start, end, monthly=True))
-
-    def events(self, start: date, end: date) -> tuple[list[str], bool]:
-        if not self.events_path.exists():
-            return [], False
-        records = json.loads(self.events_path.read_text(encoding="utf-8"))
-        matches = [f"• {d(day)} — {event['title']} ({event.get('source', 'источник не указан')})"
-                   for event in records if start <= (day := date.fromisoformat(event["date"])) <= end]
-        return matches, True
-
-    def plan(self, today: date) -> Draft:
-        start, end = current_week(today)
-        positions, _ = self.get_positions()
-        coupons, dividends, cutoffs, errors = [], [], [], []
-        for position in positions:
-            uid = position.get("instrumentUid") or ""
-            figi = position.get("figi") or ""
-            if not uid and not figi:
-                continue
-            try:
-                instrument = self.api.instrument(uid=uid, figi=figi)
-                quantity = quotation(position.get("quantity"))
-                if instrument.kind == "bond":
-                    for event in self.api.coupons(instrument.uid or figi, start, end):
-                        day = iso_day(event.get("couponDate"), self.api.tz)
-                        if not is_event_in_window(day, start, end):
-                            continue
-                        amount, currency = money(event.get("payOneBond"))
-                        estimate = fmt_money(amount * quantity, currency) if amount else "размер уточняется"
-                        coupons.append((day, f"• {d(day)} — {instrument.name}{instrument.tag}: ~{estimate} на текущий объём {fmt_num(quantity, 0)} шт."))
-                elif instrument.kind == "share":
-                    # Dividends method filters by RECORD date, not PAYMENT date.
-                    # Fetch lookback to capture payments dated this week after a past ex-date.
-                    for event in self.api.dividends(instrument.uid or figi, start - timedelta(days=370), end + timedelta(days=30)):
-                        if "cancel" in event.get("dividendType", "").lower():
-                            continue
-                        amount, currency = money(event.get("dividendNet"))
-                        estimate = fmt_money(amount * quantity, currency) if amount else "размер уточняется"
-                        pay_day = iso_day(event.get("paymentDate"), self.api.tz)
-                        if is_event_in_window(pay_day, start, end):
-                            dividends.append((pay_day, f"• {d(pay_day)} — {instrument.name}{instrument.tag}: ~{estimate} по текущему количеству"))
-                        buy_day = iso_day(event.get("lastBuyDate"), self.api.tz)
-                        if is_event_in_window(buy_day, start, end):
-                            cutoffs.append((buy_day, f"• {d(buy_day)} — {instrument.name}{instrument.tag}: последний день покупки для дивиденда"))
-                        record_day = iso_day(event.get("recordDate"), self.api.tz)
-                        if is_event_in_window(record_day, start, end):
-                            cutoffs.append((record_day, f"• {d(record_day)} — {instrument.name}{instrument.tag}: дата закрытия реестра"))
-            except (TInvestError, ValueError) as exc:
-                errors.append(f"{uid or figi}: {str(exc)[:90]}")
-        cb, has_calendar = self.events(start, end)
-        parts = [f"📅 План на неделю: {d(start)}–{d(end)}", "", POST_OPENERS['plan'], "",
-                 "💰 Ожидаемые купоны", *(x[1] for x in sorted(coupons)),
-                 *([] if coupons else ["По доступному календарю событий не найдено."]),
-                 "", "🏦 Дивиденды: ориентировочные даты выплат", *(x[1] for x in sorted(dividends)),
-                 *([] if dividends else ["По доступному календарю событий не найдено."]),
-                 "", "📌 Дивидендные отсечки / последний день покупки", *(x[1] for x in sorted(cutoffs)),
-                 *([] if cutoffs else ["По доступному календарю событий не найдено."]),
-                 "", "🏛 События Банка России", *(cb if cb else ["В локальном списке событий на эту неделю записей нет." if has_calendar else "Список событий ЦБ не подключён."]),
-                 "", "🎯 Мои планы на неделю: [добавить вручную]",
-                 "", "⚠️ Календарь предварительный: даты и суммы могут меняться; оценка сумм основана на текущем числе бумаг и не гарантирует поступление. При изменении позиций суммы пересчитаются."]
-        if errors:
-            parts += ["", "⚠️ Данные по части бумаг получить не удалось — проверь вручную:", *errors]
-        return Draft("plan", start.isoformat(), "\n".join(parts))
 
     def paper(self, today: date) -> Draft:
         """Editorial template: factual T-Invest fields plus visible manual research prompts.

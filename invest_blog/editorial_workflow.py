@@ -6,6 +6,8 @@ from urllib.request import Request, urlopen
 from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
+from .publication_schedule import DEFAULT_TIMES
+
 # Curated, publishable educational topics. Never invent financial facts from headlines.
 IDEAS = [
  'Доходность к погашению облигации', 'Накопленный купонный доход', 'Амортизация облигаций',
@@ -66,7 +68,7 @@ class EditorialWorkflow:
 
     def progress(self, day,kind,status,revision=None):
         if status not in ('in_progress','done'):raise ValueError('Неизвестный статус')
-        if kind not in ('weekly','monthly','plan','paper','glossary'):raise ValueError('Неизвестная рубрика')
+        if kind not in DEFAULT_TIMES:raise ValueError('Неизвестная рубрика')
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             # Calendar completion is not deletion: keep draft text and history.

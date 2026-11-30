@@ -13,8 +13,12 @@ assert.deepEqual(await runScheduled(env,recent,now),{started:0,skipped:5});
 calls=[];const aging=async(url,options={})=>{if(url.includes('/runs?'))return Response.json({workflow_runs:[{status:'completed',conclusion:'success',created_at:new Date(now-3600000).toISOString()}]});return fetcher(url,options)};
 assert.deepEqual(await runScheduled(env,aging,now),{started:2,skipped:3});
 assert.ok(calls.every(c=>!c.url.includes('cloud-signals')));
-calls=[];assert.deepEqual(await runScheduled(env,fetcher,Date.parse('2026-11-23T07:00:00Z')),{started:4,skipped:1});
+calls=[];assert.deepEqual(await runScheduled(env,fetcher,Date.parse('2026-11-23T07:00:00Z')),{started:3,skipped:2});
+assert.ok(!calls.some(c=>c.url.includes('pulse-drafts')));
+calls=[];assert.deepEqual(await runScheduled(env,fetcher,Date.parse('2026-11-25T07:00:00Z')),{started:4,skipped:1});
 assert.deepEqual(JSON.parse(calls.find(c=>c.url.endsWith('pulse-drafts.yml/dispatches')).options.body),{ref:'main',inputs:{kind:'auto',send:true}});
+calls=[];await runScheduled(env,fetcher,Date.parse('2027-02-01T08:00:00Z'));
+assert.ok(calls.some(c=>c.url.endsWith('pulse-drafts.yml/dispatches')));
 await assert.rejects(runScheduled(env,async()=>new Response(null,{status:403}),now));
 console.log('Scheduler: paper-only workflows, reports every two hours, monitor cadence, deduplication and error handling verified.');
 

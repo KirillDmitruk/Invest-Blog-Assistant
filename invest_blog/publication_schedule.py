@@ -7,7 +7,6 @@ from __future__ import annotations
 LABELS = {
     'weekly': 'Еженедельный отчёт',
     'monthly': 'Ежемесячный отчёт',
-    'plan': 'План на неделю',
     'paper': 'Бумага недели',
     'glossary': 'Ликбез за 2 минуты',
     'purchase': 'Пост о покупке',
@@ -15,7 +14,6 @@ LABELS = {
 
 # kind, Python weekday (Monday=0), APScheduler day-of-week
 WEEKLY_RULES = (
-    ('plan', 0, 'mon'),
     ('paper', 2, 'wed'),
     ('glossary', 4, 'fri'),
     ('weekly', 5, 'sat'),
@@ -25,7 +23,6 @@ WEEKDAY_NAMES = (
     'Пятница', 'Суббота', 'Воскресенье',
 )
 DEFAULT_TIMES = {
-    'plan': (10, 0),
     'paper': (10, 0),
     'glossary': (10, 0),
     'weekly': (10, 0),

@@ -36,7 +36,7 @@ Content Hub - Windows commands
   .\hub sync [--days 30]        Sync portfolio data
   .\hub tech-news              Collect RSS news
   .\hub placements             Check upcoming bond placements
-  .\hub weekly                 Preview a weekly post (also monthly/plan/paper/glossary/purchase)
+  .\hub weekly                 Preview a weekly post (also monthly/paper/glossary/purchase)
   .\hub preview weekly         Full CLI syntax is also supported
   .\hub diagnose --start YYYY-MM-DD --end YYYY-MM-DD
   .\hub audit | bonds | risk | performance | iis-review
@@ -67,7 +67,7 @@ try {
         'translation-model' { & uv run --extra translation @hubExtras python tools/setup_translation.py @hubForward }
         'backup' { & uv run @hubExtras python tools/backup_db.py @hubForward }
         'grok-key' { & uv run @hubExtras python tools/setup_grok_connector.py @hubForward }
-        { $_ -in @('weekly', 'monthly', 'plan', 'paper', 'glossary', 'purchase') } {
+        { $_ -in @('weekly', 'monthly', 'paper', 'glossary', 'purchase') } {
             & uv run @hubExtras python -m invest_blog.cli preview $hubAction @hubForward
         }
         default { & uv run @hubExtras python -m invest_blog.cli @hubArguments }

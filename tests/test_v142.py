@@ -1,7 +1,6 @@
 """v1.4.2: richer, source-honest editorial templates."""
 from datetime import date, timedelta
 from decimal import Decimal
-from pathlib import Path
 
 import pytest
 
@@ -36,7 +35,7 @@ class SingleShareAPI(FakeApi):
 
 
 def generator(api):
-    return PostGenerator(api, ('account',), Path('/tmp/no_cbr_file_for_tests.json'))
+    return PostGenerator(api, ('account',))
 
 
 @pytest.mark.parametrize('klass', [SingleBondAPI, SingleShareAPI])

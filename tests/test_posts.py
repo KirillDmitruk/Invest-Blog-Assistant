@@ -1,6 +1,5 @@
 from datetime import date
 from decimal import Decimal
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from invest_blog.model import fmt_totals, money, quotation, utc_bounds
@@ -61,11 +60,9 @@ class FakeApi:
         return {'maturityDate': '2028-05-01T00:00:00Z', 'floatingCouponFlag': False, 'amortizationFlag': True}
 
 
-def make(tmp_path):
+def make():
     api = FakeApi()
-    p = tmp_path / 'cbr.json'
-    p.write_text('[{"date":"2026-10-30","title":"Заседание ЦБ","source":"официально"}]', encoding='utf-8')
-    return PostGenerator(api, ('account',), p), api
+    return PostGenerator(api, ('account',)), api
 
 
 def test_periods():
@@ -83,8 +80,8 @@ def test_money_and_timezone():
     assert b == '2026-10-30T21:00:00Z'
 
 
-def test_weekly_no_weekend_or_purchases(tmp_path):
-    gen, api = make(tmp_path)
+def test_weekly_no_weekend_or_purchases():
+    gen, api = make()
     draft = gen.weekly(date(2026,10,31))
     assert 'Тестовая облигация $RU000TEST' in draft.body
     assert 'Всего купонов: 400,00 ₽, $10,00' in draft.body  # separate currencies
@@ -94,38 +91,20 @@ def test_weekly_no_weekend_or_purchases(tmp_path):
     assert api.operations_seen[0][1:] == (date(2026,10,26), date(2026,10,30))
 
 
-def test_monthly_previous_month_and_snapshot(tmp_path):
-    gen, api = make(tmp_path)
+def test_monthly_previous_month_and_snapshot():
+    gen, api = make()
     draft = gen.monthly(date(2026,11,1))
     assert draft.period == '2026-10'
     assert 'Стоимость портфеля на сегодня: 50 000,00 ₽' in draft.body
     assert 'текущий снимок' in draft.body
 
 
-def test_plan_dates_and_cbr(tmp_path):
-    gen, api = make(tmp_path)
-    draft = gen.plan(date(2026,10,26))
-    assert '29.10.2026' in draft.body
-    assert '~150,00 ₽' in draft.body
-    assert '30.10.2026 — Тестовая акция' in draft.body
-    assert '~24,00 ₽' in draft.body
-    assert '26.10.2026 — Тестовая акция' in draft.body
-    assert 'Заседание ЦБ' in draft.body
-    assert '[добавить вручную]' in draft.body
-
-
-def test_paper_no_fake_rating(tmp_path):
-    gen, api = make(tmp_path)
+def test_paper_no_fake_rating():
+    gen, api = make()
     draft = gen.paper(date(2026,10,28))
     assert 'Что мне нравится' in draft.body
     assert 'Основные риски' in draft.body
     assert 'проверить' in draft.body or 'Дивиденды' in draft.body
-
-
-def test_no_events_file_is_explicit(tmp_path):
-    gen, api = make(tmp_path)
-    gen.events_path = tmp_path / 'missing.json'
-    assert 'Список событий ЦБ не подключён' in gen.plan(date(2026,10,26)).body
 
 
 def test_dedup_and_edit(tmp_path):
@@ -179,15 +158,15 @@ def test_cursor_pagination_and_local_dates():
     assert s.requests[0]['from'] == '2026-10-25T21:00:00Z'
 
 
-def test_purchase_fallback_template_if_no_buys(tmp_path):
-    gen, api = make(tmp_path)
+def test_purchase_fallback_template_if_no_buys():
+    gen, api = make()
     draft = gen.purchase(date(2026, 10, 28))
     assert 'Количество: [шт.]' in draft.body
     assert 'За последние 60 дней покупок в API не найдено' in draft.body
 
 
-def test_purchase_executed_operation(tmp_path):
-    gen, api = make(tmp_path)
+def test_purchase_executed_operation():
+    gen, api = make()
     api.data.append(op('buy', 'OPERATION_TYPE_BUY', -3120, '2026-10-28',
                        instrumentUid='bond', quantity='3', quantityDone='0', price=mv(1040)))
     draft = gen.purchase(date(2026, 10, 28))
@@ -196,12 +175,7 @@ def test_purchase_executed_operation(tmp_path):
     assert 'Кредитный рейтинг: [внешний источник]' in draft.body
 
 
-def test_plan_record_date(tmp_path):
-    gen, api = make(tmp_path)
-    assert '27.10.2026 — Тестовая акция $TEST: дата закрытия реестра' in gen.plan(date(2026,10,26)).body
-
-
-def test_get_operations_by_cursor_real_type_and_monthly_summary(tmp_path):
+def test_get_operations_by_cursor_real_type_and_monthly_summary():
     """Real REST OperationItem uses `type`, not `operationType`."""
     data = [
         {'id': 'coupon1', 'date': '2026-09-03T09:00:00Z', 'type': 'OPERATION_TYPE_COUPON',
@@ -219,7 +193,7 @@ def test_get_operations_by_cursor_real_type_and_monthly_summary(tmp_path):
     api = TInvest('secret', ZoneInfo('Europe/Moscow'), session=session)
     api.portfolio = lambda account: {'totalAmountPortfolio': mv(25000), 'positions': []}
     api.instrument = lambda uid='', figi='': (_ for _ in ()).throw(TInvestError('not found'))
-    gen = PostGenerator(api, ('account1',), tmp_path / 'events.json')
+    gen = PostGenerator(api, ('account1',))
     draft = gen.monthly(date(2026, 10, 28))
     assert '250,00 ₽' in draft.body
     assert 'Всего купонов: 250,00 ₽' in draft.body
@@ -231,8 +205,8 @@ def test_get_operations_by_cursor_real_type_and_monthly_summary(tmp_path):
     assert 'Комиссии' not in draft.body
 
 
-def test_type_from_api_purchase_post(tmp_path):
-    gen, api = make(tmp_path)
+def test_type_from_api_purchase_post():
+    gen, api = make()
     api.data = [
         {'id': 'purchase', 'date': '2026-10-28T09:00:00Z', 'type': 'OPERATION_TYPE_BUY',
          'state': 'OPERATION_STATE_EXECUTED', 'payment': mv(-2000),

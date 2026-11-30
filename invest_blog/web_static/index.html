@@ -336,7 +336,7 @@
  <div class="card side"><div class="editor-toolbar"><h2>Редакторская очередь</h2><button id="editorNew" class="editor-btn" type="button">+ Новый</button></div><div id="editorQueue" class="editor-list"></div></div>
  <div class="card wide"><div class="editor-toolbar"><h2 id="editorTitle">Новый черновик</h2><span class="badge" id="editorStatus">—</span></div>
    <form id="editorForm"><div class="editor-fields">
-    <label>Рубрика<select id="editorKind" class="editor-input"><option value="weekly">Еженедельный отчёт</option><option value="monthly">Ежемесячный отчёт</option><option value="plan">План на неделю</option><option value="paper">Бумага недели</option><option value="glossary">Ликбез</option><option value="purchase">Покупка</option><option value="placement">На радаре — новый выпуск</option></select></label>
+    <label>Рубрика<select id="editorKind" class="editor-input"><option value="weekly">Еженедельный отчёт</option><option value="monthly">Ежемесячный отчёт</option><option value="paper">Бумага недели</option><option value="glossary">Ликбез</option><option value="purchase">Покупка</option><option value="placement">На радаре — новый выпуск</option></select></label>
     <label>Период<input id="editorPeriod" class="editor-input" maxlength="40" required placeholder="YYYY-MM-DD"></label>
    </div><label class="editor-label">Текст публикации<textarea id="editorBody" class="editor-input" maxlength="10000" required placeholder="Напиши или отредактируй пост…"></textarea></label>
    <div class="editor-buttons"><button type="submit" id="editorSave">Сохранить</button><button type="button" id="editorReset">Сбросить</button></div></form>
@@ -843,7 +843,7 @@ async function deleteGoal(g){if(!confirm('Удалить цель «'+g.name+'»
 }
 function editorNode(tag,label,css=''){const n=txt(tag,label);if(css)n.className=css;return n}
 const editorialStatuses={in_progress:'В процессе',done:'Написан',new:'Новый',draft:'Черновик',review:'На проверке',approved:'Одобрен',scheduled:'Запланирован',published:'Опубликован',rejected:'Отклонён',publishing:'Отправляется',deleted:'Удалён из очереди'};
-const editorialLabels={weekly:'Отчёт за неделю',monthly:'Отчёт за месяц',plan:'План на неделю',paper:'Бумага недели',glossary:'Ликбез',purchase:'Покупка',placement:'На радаре'};
+const editorialLabels={weekly:'Отчёт за неделю',monthly:'Отчёт за месяц',paper:'Бумага недели',glossary:'Ликбез',purchase:'Покупка',placement:'На радаре'};
 function renderWeeklyRoutine(){
  const data=state.routine, container=el('weeklyRoutine');container.replaceChildren();
  if(!data){container.append(txt('p','Расписание не загружено'));return}

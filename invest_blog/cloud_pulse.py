@@ -153,7 +153,7 @@ def main():
         sender=PrivateTelegram(os.environ['SIGNALS_BOT_TOKEN'],os.environ['SIGNALS_CHAT_ID'])
         api=BrokerReadOnly(token,ZoneInfo('Europe/Moscow'))
         from .pulse_editor import EditorialPostGenerator
-        def factory(saved):return EditorialPostGenerator(api,accounts,Path('data/cbr_events.json'),tuple(saved['papers']),tuple(saved['glossary']),avoid_tickers=('SBER','SBERP') if saved.get('paper_ai_version')!=2 else (),focus_uid=saved['papers'][0] if args.example and saved.get('paper_ai_version')==2 and saved['papers'] else None)
+        def factory(saved):return EditorialPostGenerator(api,accounts,recent_papers=tuple(saved['papers']),recent_glossary=tuple(saved['glossary']),avoid_tickers=('SBER','SBERP') if saved.get('paper_ai_version')!=2 else (),focus_uid=saved['papers'][0] if args.example and saved.get('paper_ai_version')==2 and saved['papers'] else None)
         if args.check:
             phase='encrypted_state';saved=state.load();print('Encrypted state: verified.')
             phase='broker_accounts';available=api.accounts()

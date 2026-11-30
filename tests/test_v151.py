@@ -193,7 +193,7 @@ def test_telegram_paginated_menu(tmp_path):
     store.save('tinvest',rows)
     settings=Settings(invest_token='test',account_ids=('test',),telegram_token='test',
         telegram_chat_id=1,timezone=ZoneInfo('Europe/Moscow'),db_path=db,
-        cbr_path=tmp_path/'cbr.json',startup_catchup=False,times={})
+        startup_catchup=False,times={})
     bot=InvestBot(settings)
     text,keyboard=bot.placements_keyboard(0)
     assert '11' in text

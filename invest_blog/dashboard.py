@@ -481,7 +481,7 @@ def create_app(db_path: Path, bond_target: float = 0.60, max_position: float = 0
             raise HTTPException(503, detail='Для генерации этой рубрики нужны TINVEST_TOKEN и TINVEST_ACCOUNT_IDS')
         try:
             generator = PostGenerator(TInvest(settings.invest_token, settings.timezone),
-                                      settings.account_ids or ('glossary-only',), settings.cbr_path)
+                                      settings.account_ids or ('glossary-only',))
             if kind=='glossary' and workflow.selection(target):
                 from .investment_lessons import build
                 topic=workflow.selection(target)

@@ -1,6 +1,5 @@
 """v1.4 editorial workflow tests. No real Telegram/API calls or personal data."""
 from datetime import date
-from pathlib import Path
 import sqlite3
 
 import pytest
@@ -42,17 +41,17 @@ def test_content_plan_order_and_antirepeats(data):
     titles=[x['title'] for x in p.glossary_suggestions()]
     assert 'Флоатер' not in titles[:3]
     cal=p.calendar(date(2026,11,1),7)
-    assert [r['kind'] for r in cal]==['monthly','plan','paper','glossary','weekly']
+    assert [r['kind'] for r in cal]==['monthly','paper','glossary','weekly']
     assert cal[0]['period']=='2026-10'
     assert period_for('weekly',date(2026,10,31))=='2026-10-26'
 
 
 def test_calendar_indicates_existing_drafts(data):
     _,portfolio,drafts=data
-    did,_=drafts.insert(Draft('plan','2026-11-02','План'),scheduled=False)
+    did,_=drafts.insert(Draft('paper','2026-11-02','Бумага недели'),scheduled=False)
     dates=ContentPlanner(portfolio,drafts).calendar(date(2026,11,1),7)
-    plan=next(x for x in dates if x['kind']=='plan')
-    assert plan['draft_id']==did and plan['state']=='new'
+    paper=next(x for x in dates if x['kind']=='paper')
+    assert paper['draft_id']==did and paper['state']=='new'
 
 
 def test_legacy_database_migrates_revision(tmp_path):
@@ -131,7 +130,7 @@ def test_scheduling_requires_approval_and_future_time(data):
     path,_,_=data
     client=TestClient(create_app(path))
     headers={'X-CSRF-Token':client.get('/api/editor-token').json()['token']}
-    d=client.post('/api/editor/drafts',json={'kind':'plan','period':'future','body':'План'},headers=headers).json()
+    d=client.post('/api/editor/drafts',json={'kind':'paper','period':'future','body':'Бумага недели'},headers=headers).json()
     url=f"/api/editor/drafts/{d['id']}/action"
     assert client.post(url,json={'action':'schedule','revision':d['revision'],'when':'2099-01-01T10:00'},headers=headers).status_code==409
     d=client.post(url,json={'action':'approved','revision':d['revision']},headers=headers).json()
@@ -144,7 +143,7 @@ def test_scheduling_requires_approval_and_future_time(data):
 
 def test_glossary_avoids_recent_title():
     class Fake:pass
-    gen=PostGenerator(Fake(),('acc',),Path('unused'),recent_glossary=('Флоатер',))
+    gen=PostGenerator(Fake(),('acc',),recent_glossary=('Флоатер',))
     for day in [date(2026,10,28)+__import__('datetime').timedelta(days=x*7) for x in range(12)]:
         d=gen.glossary(day)
         assert gen.selected_glossary_topic!='Флоатер'

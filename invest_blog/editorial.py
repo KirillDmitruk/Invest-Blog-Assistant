@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from .posts import TERMS, current_week, previous_month, previous_workweek
 from .publication_schedule import LABELS, WEEKLY_RULES
 
-RUBRICS = ('weekly', 'monthly', 'plan', 'paper', 'glossary', 'purchase', 'placement')
+RUBRICS = ('weekly', 'monthly', 'paper', 'glossary', 'purchase', 'placement')
 
 
 
@@ -23,7 +23,7 @@ def period_for(kind: str, day: date) -> str:
     if kind == 'weekly':
         first, _ = previous_workweek(day)
         return first.isoformat()
-    if kind in ('paper', 'glossary', 'plan'):
+    if kind in ('paper', 'glossary'):
         return current_week(day)[0].isoformat()
     return day.isoformat()
 

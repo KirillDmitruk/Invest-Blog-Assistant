@@ -30,7 +30,6 @@ class Settings:
     telegram_chat_id: int | None
     timezone: ZoneInfo
     db_path: Path
-    cbr_path: Path
     startup_catchup: bool
     times: dict[str, tuple[int, int]]
     telegram_channel_id: str = ""
@@ -57,7 +56,6 @@ class Settings:
             telegram_chat_id=int(chat) if chat else None,
             timezone=ZoneInfo(getenv("TIMEZONE", "Europe/Moscow")),
             db_path=Path(getenv("DB_PATH", "./data/drafts.sqlite3")),
-            cbr_path=Path(getenv("CBR_EVENTS_PATH", "./data/cbr_events.json")),
             startup_catchup=getenv("STARTUP_CATCHUP", "true").lower() in ("1", "true", "yes"),
             telegram_channel_id=getenv("TELEGRAM_CHANNEL_ID", "").strip(),
             auto_snapshot=getenv("AUTO_SNAPSHOT", "false").lower() in ("1", "true", "yes"),
