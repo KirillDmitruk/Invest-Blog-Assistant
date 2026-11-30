@@ -8,13 +8,21 @@ from decimal import Decimal, InvalidOperation
 
 from .bond_analytics import _coverage
 from .posts import COUPON, DIVIDEND
+from .monthly_reports import portfolio_weights, share
 
 GOAL_TYPES = {
     'portfolio_value': ('Стоимость портфеля', 'RUB'),
     'monthly_income': ('Средний месячный купонно-дивидендный доход', 'RUB'),
     'monthly_coupons': ('Средний месячный купонный доход', 'RUB'),
     'bond_share': ('Доля облигаций', '%'),
+    'total_capital': ('Общий капитал', 'RUB'),
+    'blog_started': ('Блог об инвестициях', 'bool'),
+    'pulse_followers': ('Подписчики в Пульсе', 'people'),
+    'broker_shares': ('Акции в Т-Инвестициях', '%'),
+    'broker_bonds': ('Облигации в Т-Инвестициях', '%'),
+    'broker_gold': ('Золото в Т-Инвестициях', '%'),
 }
+ALLOCATION_TARGETS = {'broker_shares', 'broker_bonds', 'broker_gold'}
 
 
 def _validate(goal: dict) -> dict:
@@ -32,8 +40,12 @@ def _validate(goal: dict) -> dict:
         raise ValueError('Укажи числовое целевое значение') from exc
     if not amount.is_finite() or amount <= 0 or amount > Decimal('1000000000000000'):
         raise ValueError('Цель должна быть положительной конечной величиной')
-    if kind == 'bond_share' and amount > 100:
-        raise ValueError('Доля облигаций должна быть не выше 100%')
+    if kind in ALLOCATION_TARGETS | {'bond_share'} and amount > 100:
+        raise ValueError('Доля должна быть не выше 100%')
+    if kind == 'blog_started' and amount != 1:
+        raise ValueError('Для запуска блога цель равна 1')
+    if kind == 'pulse_followers' and amount != amount.to_integral_value():
+        raise ValueError('Количество подписчиков должно быть целым')
     due = goal.get('due_date') or None
     if due is not None:
         if not isinstance(due, str):
@@ -139,8 +151,14 @@ def current_measures(store) -> dict:
             'verified_months': n, 'monthly_basis': 'Фактические купоны и дивиденды, без вычета налогов и комиссий; только полные загруженные месяцы; минимум 3 месяца.'}
 
 
-def evaluate_goals(goal_store: GoalStore):
+def evaluate_goals(goal_store: GoalStore, *, combined=None, observations=None):
     measures = current_measures(goal_store.portfolio)
+    if combined:
+        _, broker, total = portfolio_weights(combined)
+        measures.update(total_capital=combined['combined']['total_rub'],
+                        **{'broker_'+key: share(broker[key], total) for key in ('shares','bonds','gold')})
+    if observations:
+        measures.update(pulse_followers=observations['pulse_followers'], blog_started=observations['blog_started'])
     result = []
     for row in goal_store.list():
         target = Decimal(row['target'])
@@ -148,10 +166,15 @@ def evaluate_goals(goal_store: GoalStore):
         value = Decimal(str(cur)) if cur is not None else None
         progress = round(float(value / target * 100), 1) if value is not None else None
         complete = bool(value is not None and value >= target)
+        gap = None
+        if row['kind'] in ALLOCATION_TARGETS and value is not None:
+            gap = round(float(value-target),2)
+            progress = None
+            complete = gap == 0
         past_due = bool(row['due_date'] and row['due_date'] < date.today().isoformat())
         result.append({**row, 'type_label': GOAL_TYPES[row['kind']][0],
                        'unit': GOAL_TYPES[row['kind']][1], 'current': cur,
-                       'progress_pct': progress, 'complete': complete,
+                       'progress_pct': progress, 'gap_pp': gap, 'complete': complete,
                        'status': 'unknown' if value is None else 'complete' if complete else 'overdue' if past_due else 'in_progress'})
-    return {'as_of': measures['as_of'], 'measures': measures, 'goals': result,
+    return {'as_of': measures['as_of'], 'measures': measures, 'goals': result, 'observations': observations,
             'disclaimer': 'Текущее значение и прогресс — не прогноз достижения к дате. Доход — среднее по доступным полным месяцам, не гарантированная будущая выплата.'}

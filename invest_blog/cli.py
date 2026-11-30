@@ -182,6 +182,12 @@ def main() -> None:
         for account in api.accounts():
             print(f"{account.get('id')} | {account.get('name')} | {account.get('type')} | {account.get('status')}")
         return
+    if args.action == "preview" and args.kind == "monthly":
+        from .monthly_reports import load_draft
+        from .walt_portfolio import WaltPortfolio
+        day = date.fromisoformat(args.date_string) if args.date_string else datetime.now(settings.timezone).date()
+        print(load_draft(day,WaltPortfolio(settings.db_path).report_points(settings.account_ids)).body)
+        return
     settings.validate_api()
     if not settings.account_ids:
         parser.error("Укажи TINVEST_ACCOUNT_IDS в .env")

@@ -153,7 +153,15 @@ def main():
         sender=PrivateTelegram(os.environ['SIGNALS_BOT_TOKEN'],os.environ['SIGNALS_CHAT_ID'])
         api=BrokerReadOnly(token,ZoneInfo('Europe/Moscow'))
         from .pulse_editor import EditorialPostGenerator
-        def factory(saved):return EditorialPostGenerator(api,accounts,recent_papers=tuple(saved['papers']),recent_glossary=tuple(saved['glossary']),avoid_tickers=('SBER','SBERP') if saved.get('paper_ai_version')!=2 else (),focus_uid=saved['papers'][0] if args.example and saved.get('paper_ai_version')==2 and saved['papers'] else None)
+        def synced_months():
+            state = json.loads(os.getenv('PULSE_MONTHLY_PORTFOLIO','{}'))
+            if state.get('version')!=1 or not isinstance(state.get('months'),dict):
+                raise ValueError('Сводный снимок портфеля не синхронизирован.')
+            return state['months']
+        def monthly_source(day):
+            from .monthly_reports import load_draft
+            return load_draft(day,synced_months())
+        def factory(saved):return EditorialPostGenerator(api,accounts,recent_papers=tuple(saved['papers']),recent_glossary=tuple(saved['glossary']),avoid_tickers=('SBER','SBERP') if saved.get('paper_ai_version')!=2 else (),focus_uid=saved['papers'][0] if args.example and saved.get('paper_ai_version')==2 and saved['papers'] else None,monthly_source=monthly_source)
         if args.check:
             phase='encrypted_state';saved=state.load();print('Encrypted state: verified.')
             phase='broker_accounts';available=api.accounts()
@@ -165,7 +173,12 @@ def main():
             print('Portfolio read: verified.')
             phase='draft_generation'
             for kind in kinds:
-                draft=factory(saved).generate(kind,now.date())
+                if kind=='monthly':
+                    from .monthly_reports import render_month
+                    points = synced_months()
+                    draft = render_month(max(points),points)
+                else:
+                    draft=factory(saved).generate(kind,now.date())
                 if not draft.body.strip():raise ValueError
             print('Selected drafts generated in memory. No sends or draft artifacts.');return
         phase='generate_claim_send'

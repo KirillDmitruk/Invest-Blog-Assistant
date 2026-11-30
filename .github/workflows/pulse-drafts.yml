@@ -46,12 +46,13 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install 'requests>=2.31,<3' 'cryptography>=44,<47' 'pytest>=8,<10'
-      - run: python -m pytest tests/test_cloud_pulse.py tests/test_posts.py tests/test_report_voice.py tests/test_pulse_editor.py tests/test_investment_lessons.py -q
+      - run: python -m pytest tests/test_cloud_pulse.py tests/test_posts.py tests/test_report_voice.py tests/test_pulse_editor.py tests/test_investment_lessons.py tests/test_monthly_reports.py -q
       - name: Generate privately; send only when enabled
         env:
           PULSE_TINVEST_TOKEN: ${{ secrets.PULSE_TINVEST_TOKEN }}
           PULSE_ACCOUNT_IDS: ${{ secrets.PULSE_ACCOUNT_IDS }}
           PULSE_STATE_KEY: ${{ secrets.PULSE_STATE_KEY }}
+          PULSE_MONTHLY_PORTFOLIO: ${{ secrets.PULSE_MONTHLY_PORTFOLIO }}
           SIGNALS_BOT_TOKEN: ${{ secrets.SIGNALS_BOT_TOKEN }}
           SIGNALS_CHAT_ID: ${{ secrets.SIGNALS_CHAT_ID }}
           GH_STATE_TOKEN: ${{ github.token }}

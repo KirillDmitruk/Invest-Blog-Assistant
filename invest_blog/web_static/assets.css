@@ -1,0 +1,110 @@
+#page-assets .capital-hero, #page-walt .capital-hero {
+  background: radial-gradient(ellipse at 95% 0%, #57408865, transparent 70%),
+              linear-gradient(145deg, #20213e, #172237);
+  border-color: #7167a46b;
+}
+#page-assets .capital-hero-secondary, #page-walt .capital-hero-secondary {
+  background: radial-gradient(ellipse at 95% 0%, #1d696c76, transparent 70%),
+              linear-gradient(145deg, #182c3a, #172339);
+  border-color: #4c9e9c61;
+}
+.capital-hero .name { color: var(--muted); font-size: .86rem; }
+.capital-hero h2 {
+  margin: .45rem 0 .15rem;
+  font-size: clamp(1.65rem, 4vw, 2.65rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.045em;
+}
+.capital-layout {
+  display: grid;
+  grid-template-columns: minmax(195px, 1fr) minmax(0, 1.55fr);
+  align-items: center;
+  gap: clamp(16px, 4vw, 44px);
+}
+.capital-plot { display: grid; place-items: center; }
+.capital-donut {
+  width: min(100%, 242px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--capital-slices, var(--line));
+  box-shadow: 0 10px 36px #0409146b;
+}
+.capital-donut > div {
+  display: grid;
+  place-content: center;
+  gap: .35rem;
+  width: 76%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #172234;
+  text-align: center;
+}
+.capital-donut span { color: var(--muted); font-size: .78rem; }
+.capital-donut strong { font-size: clamp(1rem, 2vw, 1.32rem); }
+.capital-legend { display: grid; gap: 6px; }
+#page-assets .capital-legend-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 4.5ch;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  text-align: left;
+  font-size: .84rem;
+  border: 1px solid color-mix(in srgb, var(--capital-accent) 30%, var(--line));
+  border-inline-start: 3px solid var(--capital-accent);
+  background: color-mix(in srgb, var(--capital-accent) 9%, #172234);
+}
+.capital-legend-item strong, .capital-legend-item small { white-space: nowrap; text-align: right; }
+.capital-legend-item small { color: var(--capital-accent); }
+.capital-breakdown { display: grid; gap: 7px; margin-top: 16px; }
+.capital-group {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--capital-accent);
+  border-radius: 10px;
+  min-width: 0;
+}
+.capital-group summary { cursor: pointer; color: var(--capital-accent); }
+.capital-group summary strong { margin-inline-start: .3rem; }
+.capital-group summary span { float: right; color: var(--txt); font-variant-numeric: tabular-nums; }
+.capital-position {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 9px;
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+  font-size: .85rem;
+}
+.capital-position:first-of-type { margin-top: 10px; }
+.capital-position > span:first-child { overflow-wrap: anywhere; }
+.capital-position .capital-quote { display: block; margin-top: .2rem; color: var(--muted); line-height: 1.35; }
+.capital-live-status { margin: .4rem 0 .75rem; color: var(--muted); font-size: .8rem; }
+.capital-live-status:empty { display: none; }
+.capital-position-values { display: grid; gap: 2px; text-align: right; white-space: nowrap; }
+.capital-position .capital-gain { color: #66deb7; }
+.capital-position .capital-loss { color: #ff9bae; }
+#page-assets .capital-position button { padding: 4px 7px; font-size: .73rem; }
+#assetsManualDetails { margin-block: .9rem; }
+#assetsManualForm { margin-top: .7rem; }
+#page-assets #capitalByMarkets[aria-pressed="true"],
+#page-assets #capitalByPlatforms[aria-pressed="true"] { border-color: #85bcf5; color: #d9edff; }
+.balance-review { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px, 100%),1fr)); gap:10px; }
+.balance-fact { padding:12px 14px; border-radius:10px; border:1px solid var(--line); background:#202a43; }
+.balance-fact strong { color:#b9cdf8; font-size:.84rem; }
+.balance-fact p { margin:.4rem 0 0; line-height:1.45; font-size:.85rem; }
+#page-walt .cash-check { display:flex; align-items:center; gap:8px; }
+#page-walt .cash-check input { width:auto; }
+#waltCashHistory { margin-top:1rem; }
+.cash-movement { display:flex; justify-content:space-between; align-items:center; gap:10px;
+  padding:10px 0; border-bottom:1px solid var(--line); }
+.cash-movement p { margin:.3rem 0 0; color:var(--muted); overflow-wrap:anywhere; }
+@media (max-width: 720px) {
+  .capital-layout { grid-template-columns: minmax(0, 1fr); }
+  .capital-donut { max-width: 188px; }
+  #page-assets .capital-legend-item { gap: 6px; padding-inline: 8px; }
+  .capital-position { grid-template-columns: minmax(0, 1fr) auto; }
+  .capital-position button { grid-column: 1 / -1; justify-self: end; }
+}

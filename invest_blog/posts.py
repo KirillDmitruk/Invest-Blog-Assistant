@@ -50,13 +50,15 @@ def d(value: date) -> str:
 
 class PostGenerator:
     def __init__(self, api: TInvest, accounts: tuple[str, ...], *,
-                 recent_papers: tuple[str, ...] = (), recent_glossary: tuple[str, ...] = ()):
+                 recent_papers: tuple[str, ...] = (), recent_glossary: tuple[str, ...] = (),
+                 monthly_source=None):
         if not accounts:
             raise ValueError("Не заданы ID счетов")
         self.api = api
         self.accounts = accounts
         self.recent_papers = recent_papers
         self.recent_glossary = recent_glossary
+        self.monthly_source = monthly_source
         self.selected_glossary_topic: str | None = None
         self.selected_paper_uid: str | None = None
 
@@ -138,6 +140,8 @@ class PostGenerator:
         return Draft("weekly", f"{start.isoformat()}_{end.isoformat()}", self.render_ledger(start, end))
 
     def monthly(self, today: date) -> Draft:
+        if self.monthly_source is not None:
+            return self.monthly_source(today)
         start, end = previous_month(today)
         return Draft("monthly", start.strftime("%Y-%m"), self.render_ledger(start, end, monthly=True))
 

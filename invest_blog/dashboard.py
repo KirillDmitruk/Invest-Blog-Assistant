@@ -19,6 +19,7 @@ from .storage import DraftStore
 from .bond_analytics import get_bond_analytics
 from .risk import analyze_portfolio
 from .goals import GoalStore, evaluate_goals
+from . import monthly_reports
 from .editorial import ContentPlanner, RUBRICS, period_for
 from .editorial_workflow import EditorialWorkflow
 from .publication_schedule import recurring_schedule
@@ -76,7 +77,7 @@ def create_app(db_path: Path, bond_target: float = 0.60, max_position: float = 0
     from .editor_tools import register_editor_tools
     register_editor_tools(app, require_editor)
     from .walt_routes import register_walt_routes
-    register_walt_routes(app, db_path, require_editor)
+    capital = register_walt_routes(app, db_path, require_editor)
     from .paper_routes import register_paper_routes
     register_paper_routes(app, db_path)
     from .trading_routes import register_trading_routes
@@ -331,7 +332,24 @@ def create_app(db_path: Path, bond_target: float = 0.60, max_position: float = 0
 
     @app.get('/api/goals')
     def list_goals():
-        return evaluate_goals(goals)
+        with capital.connect() as db:
+            observed = monthly_reports.preferences(db)
+        return evaluate_goals(goals, combined=capital.summary(Settings.load().account_ids), observations=observed)
+
+    @app.put('/api/goals/observations')
+    async def update_goal_observations(request: Request):
+        require_editor(request)
+        payload = await request.json()
+        if (not isinstance(payload, dict) or type(payload.get('pulse_followers')) is not int
+            or not 0 <= payload['pulse_followers'] <= 1_000_000_000 or type(payload.get('blog_started')) is not bool):
+            raise HTTPException(422, 'Укажи количество подписчиков и состояние блога.')
+        settings = Settings.load()
+        today = datetime.now(settings.timezone).date().isoformat()
+        with capital.connect() as db:
+            db.execute('UPDATE portfolio_report_preferences SET pulse_followers=?,blog_started=?,observed_on=? WHERE id=1',
+                       (payload['pulse_followers'],int(payload['blog_started']),today))
+        capital.report_points(settings.account_ids,capture=True)
+        return list_goals()
 
     @app.get('/api/editor-token')
     def editor_token():
@@ -477,11 +495,13 @@ def create_app(db_path: Path, bond_target: float = 0.60, max_position: float = 0
         if row:
             return {'draft':dict(row),'created':False}
         settings = Settings.load()
-        if kind != 'glossary' and (not settings.invest_token or not settings.account_ids):
+        if kind not in ('glossary','monthly') and (not settings.invest_token or not settings.account_ids):
             raise HTTPException(503, detail='Для генерации этой рубрики нужны TINVEST_TOKEN и TINVEST_ACCOUNT_IDS')
         try:
             generator = PostGenerator(TInvest(settings.invest_token, settings.timezone),
-                                      settings.account_ids or ('glossary-only',))
+                                      settings.account_ids or ('glossary-only',),
+                                      monthly_source=lambda day: monthly_reports.load_draft(
+                                          day,capital.report_points(settings.account_ids)))
             if kind=='glossary' and workflow.selection(target):
                 from .investment_lessons import build
                 topic=workflow.selection(target)

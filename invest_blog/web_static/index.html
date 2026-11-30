@@ -51,6 +51,7 @@
 @media(max-width:760px){.creator-projects{grid-template-columns:1fr}.creator-entry{align-items:flex-start;flex-direction:column}}
 </style>
 <link rel="stylesheet" href="/static/hub-theme.css">
+<link rel="stylesheet" href="/static/assets.css">
 <link rel="stylesheet" href="/static/daily-calendar.css?v=20261123-1"></head>
 <body>
 <div class="shell">
@@ -211,6 +212,7 @@
 </section>
 <section class="section" id="page-bonds">
 <div class="grid">
+ <div class="card full"><h2>Облигации в общем портфеле</h2><p id="bondsCapitalContext" class="hint">Загрузка общей оценки…</p><p class="hint">Состав, НКД и календарь ниже относятся к сохранённым позициям Т-Инвестиций.</p></div>
  <div class="card metric"><div class="name">Выпусков в портфеле</div><div class="value" id="bondCount">—</div><div class="help">Уникальные инструменты</div></div>
  <div class="card metric"><div class="name">Флоатеров</div><div class="value" id="floatCount">—</div><div class="help">По доступным карточкам выпуска</div></div>
  <div class="card metric"><div class="name">Календарь загружен</div><div class="value" id="calendarCount">—</div><div class="help">Облигаций с актуальной проверкой</div></div>
@@ -243,6 +245,7 @@
 </div>
 </section>
 <section class="section" id="page-risk"><div class="grid">
+ <div class="card full"><h2>Риски всего капитала</h2><div id="riskCapitalReview" class="balance-review"></div><p class="hint">Баллы и детальные проверки ниже рассчитаны по снимку Т-Инвестиций.</p></div>
  <div class="card metric"><div class="name">Оценка доступных проверок</div><div class="value" id="healthScore">—</div><div class="help">Не рейтинг надёжности бумаг</div></div>
  <div class="card metric"><div class="name">Покрытие проверок</div><div class="value" id="healthCoverage">—</div><div class="help">Доля учитываемых факторов</div></div>
  <div class="card metric"><div class="name">Облигации</div><div class="value" id="healthBondShare">—</div><div class="help">Доля портфеля по API</div></div>
@@ -256,14 +259,19 @@
 <div class="card half"><h2>Новая / редактируемая цель</h2>
  <form id="goalForm" class="goal-form">
   <label>Название<input id="goalName" required maxlength="80" placeholder="Купоны на ежемесячные расходы"></label>
-  <label>Тип<select id="goalKind"><option value="portfolio_value">Стоимость портфеля, ₽</option><option value="monthly_income">Купоны + дивиденды, ₽/мес.</option><option value="monthly_coupons">Купоны, ₽/мес.</option><option value="bond_share">Доля облигаций, %</option></select></label>
+  <label>Тип<select id="goalKind"><option value="total_capital">Общий капитал, ₽</option><option value="pulse_followers">Подписчики в Пульсе</option><option value="blog_started">Запуск блога</option><option value="broker_shares">Акции в Т-Инвестициях, %</option><option value="broker_bonds">Облигации в Т-Инвестициях, %</option><option value="broker_gold">Золото в Т-Инвестициях, %</option><option value="portfolio_value">Брокерский портфель, ₽</option><option value="monthly_income">Купоны + дивиденды, ₽/мес.</option><option value="monthly_coupons">Купоны, ₽/мес.</option><option value="bond_share">Доля облигаций, %</option></select></label>
   <label>Целевое значение<input type="number" id="goalTarget" min="0.01" max="1000000000000000" step="0.01" required placeholder="30000"></label>
   <label>Желаемая дата<input type="date" id="goalDue"></label>
   <label>Комментарий<input id="goalNote" maxlength="500" placeholder="Зачем нужна эта цель"></label>
   <div class="goal-actions"><button type="submit" id="goalSave">Сохранить цель</button><button type="button" id="goalCancel">Сбросить</button></div>
  </form><div id="goalFeedback"></div>
 </div>
-<div class="card half"><h2>Подтверждённые значения</h2><div id="goalMeasures"></div></div>
+<div class="card half"><h2>Подтверждённые значения</h2><div id="goalMeasures"></div>
+  <form id="goalObservations" class="goal-form"><label>Подписчики в Пульсе<input id="goalFollowers" type="number" min="0" step="1" required></label>
+    <label><input id="goalBlogStarted" type="checkbox" style="width:auto"> Блог запущен</label>
+    <div class="goal-actions"><button type="submit">Обновить прогресс</button></div></form>
+  <p class="hint" id="goalObservedOn"></p>
+</div>
 <div class="card full"><h2>Мои цели</h2><div id="goalList"></div></div>
 <div class="card full"><div class="note">Прогресс — отношение текущего значения к цели, а не прогноз достижения к дате. Денежный поток рассчитывается только по завершённым загруженным месяцам (минимум три). Налоги и комиссии не вычитаются.</div></div>
 </div></section>
@@ -810,16 +818,19 @@ function renderRisk(){let a=state.risk;if(!a?.has_data){el('healthScore').textCo
 }
 function renderGoals(){let a=state.goals;if(!a)return;
  const measures=el('goalMeasures');measures.replaceChildren();
- for(let [key,name,unit] of [['portfolio_value','Стоимость портфеля','RUB'],['monthly_income','Средний доход в месяц','RUB'],['monthly_coupons','Средний купонный доход','RUB'],['bond_share','Доля облигаций','%']]){
-  let v=a.measures[key];measures.append(alertNode(name+': '+(v===null?'н/д':unit==='RUB'?rub(v):num(v)+'%')))
+ for(let [key,name,unit] of [['total_capital','Весь капитал','RUB'],['portfolio_value','Брокерский портфель','RUB'],['monthly_income','Средний доход в месяц','RUB'],['monthly_coupons','Средний купонный доход','RUB'],['bond_share','Доля облигаций в брокерском портфеле','%']]){
+  let v=a.measures[key];measures.append(alertNode(name+' · '+(v==null?'н/д':unit==='RUB'?rub(v):num(v)+'%')))
  }
+ if(a.observations?.observed_on){el('goalFollowers').value=a.observations.pulse_followers??'';el('goalBlogStarted').checked=!!a.observations.blog_started;
+  el('goalObservedOn').textContent='Прогресс блога записан '+a.observations.observed_on;}
  measures.append(alertNode('Полных месяцев в расчёте: '+num(a.measures.verified_months)+' / 12'));
  const list=el('goalList');list.replaceChildren();
  if(!a.goals.length){list.append(alertNode('Создай первую финансовую цель.'));return}
- for(let g of a.goals){let box=document.createElement('div');box.className='goal-item';const fmt=x=>x===null?'н/д':g.unit==='RUB'?rub(x):num(x)+'%';
- box.append(txt('strong',g.name),txt('div',g.type_label+': '+fmt(g.current)+' / '+fmt(g.target)));
+ for(let g of a.goals){let box=document.createElement('div');box.className='goal-item';const fmt=x=>x==null?'н/д':g.unit==='RUB'?rub(x):g.unit==='bool'?(Number(x)?'Запущен':'В работе'):g.unit==='people'?num(x)+' чел.':num(x)+'%';
+ box.append(txt('strong',g.name),txt('div','Сейчас '+fmt(g.current)+' · цель '+fmt(g.target)));
  let status={unknown:'Недостаточно данных',complete:'Достигнуто',overdue:'Срок прошёл',in_progress:'В процессе'}[g.status];
  box.append(txt('small',status+(g.due_date?' · '+g.due_date:'')+(g.note?' · '+g.note:'')));
+ if(g.gap_pp!=null)box.append(txt('small','Отклонение '+(g.gap_pp>0?'+':'')+num(g.gap_pp)+' п. п.'));
  if(g.progress_pct!==null){let progress=document.createElement('div');progress.className='progress';let fill=document.createElement('span');fill.style.width=Math.min(100,Math.max(0,g.progress_pct))+'%';progress.append(fill);box.append(progress,txt('small',num(g.progress_pct)+'% от цели'))}
  let actions=document.createElement('div');actions.className='goal-actions';let edit=txt('button','Изменить'),del=txt('button','Удалить');edit.type=del.type='button';
  edit.addEventListener('click',()=>startGoalEdit(g));del.addEventListener('click',()=>deleteGoal(g));actions.append(edit,del);box.append(actions);list.append(box);
@@ -832,6 +843,12 @@ el('goalCancel').addEventListener('click',resetGoalForm);
 async function goalRequest(url,method,payload){const res=await fetch(url,{method,headers:{'Content-Type':'application/json','X-CSRF-Token':state.editorToken},body:payload?JSON.stringify(payload):undefined});
  if(!res.ok){const data=await res.json().catch(()=>({}));throw Error(data.detail||('HTTP '+res.status))}
  return res.status===204?null:res.json()}
+el('goalObservations').addEventListener('submit',async event=>{
+ event.preventDefault();
+ try{state.goals=await goalRequest('/api/goals/observations','PUT',{pulse_followers:Number(el('goalFollowers').value),blog_started:el('goalBlogStarted').checked});
+  renderGoals();el('goalFeedback').replaceChildren(alertNode('Прогресс блога записан.'))}
+ catch(error){el('goalFeedback').replaceChildren(alertNode(error.message,'attention'))}
+});
 el('goalForm').addEventListener('submit',async event=>{event.preventDefault();const id=state.editingGoal;
  const data={name:el('goalName').value,kind:el('goalKind').value,target:el('goalTarget').value,due_date:el('goalDue').value||null,note:el('goalNote').value};
  try{await goalRequest(id?'/api/goals/'+id:'/api/goals',id?'PUT':'POST',data);resetGoalForm();state.goals=await getJson('/api/goals');renderGoals();el('goalFeedback').replaceChildren(alertNode('Цель сохранена.'))}

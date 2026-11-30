@@ -54,11 +54,15 @@ class InvestBot:
         self.scheduler = AsyncIOScheduler(timezone=settings.timezone)
 
     def _generate_sync(self, kind: str):
+        today=datetime.now(self.settings.timezone).date()
+        if kind=='monthly':
+            from .monthly_reports import load_draft
+            from .walt_portfolio import WaltPortfolio
+            return load_draft(today,WaltPortfolio(self.settings.db_path).report_points(self.settings.account_ids)),None
         api=TInvest(self.settings.invest_token, self.settings.timezone)
         gen=PostGenerator(api, self.settings.account_ids,
                           recent_papers=tuple(self.portfolio_store.recent_topics('paper')),
                           recent_glossary=tuple(self.portfolio_store.recent_topics('glossary')))
-        today=datetime.now(self.settings.timezone).date()
         if kind=='glossary' and self.editorial_workflow.selection(today):
             from .investment_lessons import build
             from .model import Draft

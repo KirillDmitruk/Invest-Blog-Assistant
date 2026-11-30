@@ -7,10 +7,10 @@ from pathlib import Path
 from .portfolio_store import PortfolioStore
 from .iis_review import number,percent,day_of,API_SOURCE
 from .tinvest import TInvest
+from .capital_live import is_gold_etf
 
 TARGETS={'shares':20,'bonds':70,'gold':10}
 NAMES={'shares':'Акции','bonds':'Облигации','gold':'Золото','cash':'Деньги','other':'Другие активы'}
-GOLD_ISIN='RU000A101X50'
 GOLD_SOURCE='https://www.tbank.ru/invest/research/etf/gold/'
 READS={('UsersService','GetAccounts'),('OperationsService','GetPortfolio'),('OperationsService','GetOperationsByCursor')} | {
     ('InstrumentsService',m) for m in ('GetInstrumentBy','BondBy','GetBondCoupons','ShareBy','EtfBy','GetAssetFundamentals','GetDividends')}
@@ -64,7 +64,7 @@ def classify(p,meta):
     if kind in ('share','instrument_type_share'):return 'shares',API_SOURCE
     if kind in ('bond','instrument_type_bond'):return 'bonds',API_SOURCE
     if kind in ('currency','instrument_type_currency'):return 'cash',API_SOURCE
-    if kind in ('etf','instrument_type_etf') and (meta.get('isin')==GOLD_ISIN or ticker=='TGLD'):
+    if is_gold_etf(kind,ticker=ticker,isin=meta.get('isin'),instrument_id=p.get('instrument_id')):
         return 'gold',GOLD_SOURCE
     return 'other',API_SOURCE
 
