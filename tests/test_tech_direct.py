@@ -261,7 +261,7 @@ def test_bot_registers_direct_job_and_keeps_investment_jobs(configured,monkeypat
     from invest_blog.config import Settings, DEFAULT_TIMES
     if invalid is True:monkeypatch.setenv('TECH_TG_START_HOUR','oops')
     if invalid == 'worker':monkeypatch.setenv('TECH_TG_RUNNER','worker')
-    settings=Settings('test',('a',),'test',1,TZ,configured,configured.with_suffix('.json'),False,DEFAULT_TIMES)
+    settings=Settings('test',('a',),'test',1,TZ,configured,startup_catchup=False,times=DEFAULT_TIMES)
     bot=InvestBot(settings)
     class Scheduler:
         def __init__(self):self.jobs={}
@@ -271,6 +271,7 @@ def test_bot_registers_direct_job_and_keeps_investment_jobs(configured,monkeypat
     monkeypatch.setattr('invest_blog.bot.asyncio.create_task',lambda coro:coro.close())
     asyncio.run(bot.post_init(object()))
     assert 'publishing' in scheduler.jobs and 'placements' in scheduler.jobs
+    assert 'plan' not in scheduler.jobs
     assert ('tech-telegram-direct' in scheduler.jobs) == (not invalid)
     if not invalid:
         args,options=scheduler.jobs['tech-telegram-direct']
