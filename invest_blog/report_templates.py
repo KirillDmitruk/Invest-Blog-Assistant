@@ -10,6 +10,44 @@ POST_OPENERS={
     'purchase':'Всем привет! ✌️ Делюсь последней покупкой и её цифрами.',
 }
 
+WEEKLY_INVITATION = '📰 А за свежими новостями рынка заглядывайте в мой Telegram — Карты, деньги, два битка. Там встречаемся между отчётами 😉'
+
+
+def percent(value):
+    return format(Decimal(str(value)), '.2f').rstrip('0').rstrip('.').replace('.', ',')+'%'
+
+
+def progress_line(label, current, target, render, *, current_label='Сейчас'):
+    return (f'🎯 {label} · цель {render(target)} | {current_label} {render(current)} | '
+            f'{percent(current/target*100)} от цели')
+
+
+def render_weekly_report(*, start, end, totals, capital, month_income, purchase_count, purchase_totals):
+    lines = [
+        f'📅 Итоги недели · {start:%d.%m}–{end:%d.%m.%Y}', '',
+        f'💼 Т-Инвестиции · {fmt_money(capital,"RUB")} на момент отчёта',
+        progress_line('Купоны и дивиденды за месяц',month_income,MONTHLY_INCOME_TARGET,
+                      lambda value:fmt_money(value,'RUB'),
+                      current_label=f'получено по {end:%d.%m}'), '',
+        '➕ Пополнения · '+fmt_totals(totals['Пополнения']),
+        '🛒 Покупки · '+(f'{purchase_count} на {fmt_totals(purchase_totals)}' if purchase_count else '—'),
+        '💰 Купоны · '+fmt_totals(totals['Купоны']),
+    ]
+    if totals['Дивиденды']:
+        lines.append('🏦 Дивиденды · '+fmt_totals(totals['Дивиденды']))
+    if totals['Погашения']:
+        lines.append('💸 Погашения · '+fmt_totals(totals['Погашения'])+' возвратом номинала')
+    inflows = {}
+    for pool in totals.values():
+        for currency, amount in pool.items():
+            inflows[currency] = inflows.get(currency,Decimal(0)) + amount
+    checkpoints = ' → '.join(milestone(month_income, MONTHLY_INCOME_TARGET*step, '₽')
+                             for step in (Decimal('.5'),Decimal('.75'),Decimal(1)))
+    lines += ['💵 Всего поступило · '+fmt_totals(inflows), '', '♻️ Купоны реинвестирую.',
+              '💸 Отметки по выплатам · '+checkpoints, '', WEEKLY_INVITATION, 'https://t.me/justinvestrofl']
+    return '\n'.join(lines)
+
+
 def milestone(value,target,suffix):
     return ('✅' if value>=target else '🎯')+' '+fmt_num(target,0)+' '+suffix
 
@@ -43,5 +81,5 @@ def render_report(*,start,end,monthly,payments,totals,capital,positions,month_in
         'Капитал — текущий снимок, не доходность за период. Галочки по выплатам — фактические поступления в рублях за указанный месяц, не прогноз.',
         'Суммы по исполненным операциям брокера; налоги и комиссии отдельно не вычитались.'])
     if not monthly:
-        lines.extend(['','📰 А за свежими новостями рынка заглядывайте в мой Telegram — Карты, деньги, два битка. Там встречаемся между отчётами 😉','https://t.me/justinvestrofl'])
+        lines.extend(['',WEEKLY_INVITATION,'https://t.me/justinvestrofl'])
     return '\n'.join(lines)

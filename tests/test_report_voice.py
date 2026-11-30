@@ -1,7 +1,6 @@
 """Livelier reports retain ledger semantics and do not invent goal achievements."""
 from datetime import date
-from decimal import Decimal
-from test_posts import make,op,mv
+from test_posts import make,op
 
 def test_weekly_monthly_goal_uses_month_to_date_cash_not_weekly_annualization():
     gen,api=make()
@@ -11,11 +10,13 @@ def test_weekly_monthly_goal_uses_month_to_date_cash_not_weekly_annualization():
         op('d','OPERATION_TYPE_INPUT',900,'2026-11-19'),
         op('e','OPERATION_TYPE_COUPON',1000,'2026-11-19',currency='USD',instrumentUid='bond')]
     text=gen.weekly(date(2026,11,21)).body
-    assert 'Всего купонов: 100,00 ₽, $1 000,00' in text
-    assert 'Итого поступлений: 1 050,00 ₽, $1 000,00' in text
-    assert 'по 20.11: 750,00 ₽' in text
-    assert '✅ 750 ₽ за месяц' in text and '🎯 1 000 ₽ за месяц' in text
-    assert '🎯 100 000 ₽' in text and '✅ 100 000 ₽' not in text
+    assert '💰 Купоны · 100,00 ₽, $1 000,00' in text
+    assert '💵 Всего поступило · 1 050,00 ₽, $1 000,00' in text
+    assert 'по 20.11 750,00 ₽' in text
+    assert '750,00 ₽ | 75% от цели' in text
+    assert '💼 Т-Инвестиции · 50 000,00 ₽' in text
+    assert '✅ 500 ₽ → ✅ 750 ₽ → 🎯 1 000 ₽' in text
+    assert text.endswith('https://t.me/justinvestrofl')
 
 def test_monthly_merges_same_issue_but_keeps_currencies_and_repayment_distinct():
     gen,api=make()
@@ -33,5 +34,16 @@ def test_empty_period_does_not_claim_growth_or_received_coupons():
     gen,api=make();api.data=[]
     text=gen.weekly(date(2026,11,21)).body
     assert 'Купоны капают' not in text and 'капитал растёт' not in text
-    assert 'Итого поступлений: 0 ₽' in text and '✅ 500 ₽ за месяц' not in text
-    assert 'купонных выплат не было' in text
+    assert '💵 Всего поступило · 0 ₽' in text
+    assert '💰 Купоны · 0 ₽' in text and '🛒 Покупки · —' in text
+
+
+def test_weekly_purchases_count_only_executed_period():
+    gen, api = make()
+    api.data = [
+        op('a','OPERATION_TYPE_BUY',-300,'2026-11-19'),
+        op('b','OPERATION_TYPE_BUY',-250,'2026-11-20'),
+        op('c','OPERATION_TYPE_BUY',-999,'2026-11-21'),
+    ]
+    text = gen.weekly(date(2026,11,21)).body
+    assert '🛒 Покупки · 2 на 550,00 ₽' in text and '999' not in text

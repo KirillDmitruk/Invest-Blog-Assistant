@@ -83,10 +83,9 @@ def test_money_and_timezone():
 def test_weekly_no_weekend_or_purchases():
     gen, api = make()
     draft = gen.weekly(date(2026,10,31))
-    assert 'Тестовая облигация $RU000TEST' in draft.body
-    assert 'Всего купонов: 400,00 ₽, $10,00' in draft.body  # separate currencies
-    assert 'Пополнения: 1 000,00 ₽' in draft.body
-    assert 'Погашения: 2 000,00 ₽' in draft.body
+    assert '💰 Купоны · 400,00 ₽, $10,00' in draft.body  # separate currencies
+    assert '➕ Пополнения · 1 000,00 ₽' in draft.body
+    assert '💸 Погашения · 2 000,00 ₽ возвратом номинала' in draft.body
     assert '900' not in draft.body
     assert api.operations_seen[0][1:] == (date(2026,10,26), date(2026,10,30))
 

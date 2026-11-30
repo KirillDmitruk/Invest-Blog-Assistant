@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from .model import Draft, fmt_money, fmt_num, fmt_totals, group_amounts, iso_day, money, quotation
 from .tinvest import TInvest, TInvestError
-from .report_templates import render_report,POST_OPENERS
+from .report_templates import render_report, render_weekly_report, POST_OPENERS
 
 COUPON = {"OPERATION_TYPE_COUPON"}
 DIVIDEND = {"OPERATION_TYPE_DIVIDEND", "OPERATION_TYPE_DIV_EXT"}
@@ -108,8 +108,16 @@ class PostGenerator:
             "Погашения": [o for o in ops if operation_type(o) in REPAYMENT],
             "Пополнения": [o for o in ops if operation_type(o) in DEPOSIT],
         }
-        purchases = [o for o in ops if operation_type(o) in BUY] if monthly else []
+        purchases = [o for o in ops if operation_type(o) in BUY]
         totals={title:group_amounts(group) for title,group in pools.items()}
+        purchase_totals={c:abs(v) for c,v in group_amounts(purchases).items()}
+        positions,current=self.get_positions()
+        month_ops=ops if monthly or start.day==1 else self.get_operations(end.replace(day=1),end)
+        month_income=sum((money(o.get('payment'))[0] for o in month_ops
+            if operation_type(o) in COUPON|DIVIDEND and money(o.get('payment'))[1]=='RUB'),Decimal(0))
+        if not monthly:
+            return render_weekly_report(start=start,end=end,totals=totals,capital=current,month_income=month_income,
+                                        purchase_count=len(purchases),purchase_totals=purchase_totals)
         payments={}
         for title in ('Купоны','Дивиденды','Погашения'):
             grouped={}
@@ -120,10 +128,6 @@ class PostGenerator:
                 if key not in grouped:grouped[key]=[item,Decimal(0)]
                 grouped[key][1]+=amount
             payments[title]=[f'{self.describe_op(item)} — {fmt_money(amount,currency)}' for (_,currency),(item,amount) in grouped.items()]
-        positions,current=self.get_positions()
-        month_ops=ops if monthly or start.day==1 else self.get_operations(end.replace(day=1),end)
-        month_income=sum((money(o.get('payment'))[0] for o in month_ops
-            if operation_type(o) in COUPON|DIVIDEND and money(o.get('payment'))[1]=='RUB'),Decimal(0))
         count=len(pools['Купоны']);n=count%100
         word='купонных выплат' if 11<=n<=14 else 'купонная выплата' if count%10==1 else 'купонные выплаты' if count%10 in (2,3,4) else 'купонных выплат'
         summary=f'За {"месяц" if monthly else "неделю"} — {count} {word}.' if count else f'За {"месяц" if monthly else "неделю"} купонных выплат не было.'
@@ -133,7 +137,7 @@ class PostGenerator:
             summary+=f' Самая крупная купонная выплата в рублях: {self.describe_op(largest)} — {fmt_money(*money(largest.get("payment")))}.'
         if not pools['Пополнения']:summary+=' В этот раз без пополнений.'
         return render_report(start=start,end=end,monthly=monthly,payments=payments,totals=totals,capital=current,positions=len(positions),
-            month_income=month_income,purchase_count=len(purchases),purchase_totals={c:abs(v) for c,v in group_amounts(purchases).items()},summary=summary)
+            month_income=month_income,purchase_count=len(purchases),purchase_totals=purchase_totals,summary=summary)
 
     def weekly(self, today: date) -> Draft:
         start, end = previous_workweek(today)

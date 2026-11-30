@@ -33,7 +33,7 @@ def test_monthly_report_uses_consolidated_weight_and_preserves_the_previous_mont
     assert '3 000,00 ₽' in draft.body and '3 500,00' not in draft.body
     assert '75% от цели' in draft.body and 'акции и акционные фонды 50%' in draft.body
     assert 'облигации 70% из целевых 70%' in draft.body
-    assert '40 подписчиков на 30.11' in draft.body
+    assert 'Подписчики в Пульсе · цель 100 | на 30.11 40 | 40% от цели' in draft.body
     assert 'PRIVATE_SYMBOL' not in str(points) and 'PRIVATE_SYMBOL' not in draft.body
     january=load_draft(date(2027,1,1),points)
     assert 'С прошлого снимка' in january.body and '+500,00 ₽' in january.body

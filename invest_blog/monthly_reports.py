@@ -7,6 +7,7 @@ import re
 
 from .model import Draft, fmt_money
 from .posts import previous_month
+from .report_templates import percent, progress_line
 
 CLASSES = ('shares', 'bonds', 'gold', 'crypto', 'cash', 'other')
 MONTHS = ('январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь')
@@ -95,10 +96,6 @@ def _rub(value):
     return fmt_money(Decimal(value), 'RUB')
 
 
-def _pct(value):
-    return str(value).rstrip('0').rstrip('.').replace('.', ',')+'%' if '.' in str(value) else str(value)+'%'
-
-
 def render_month(month, points):
     point = points.get(month)
     if not point or not re.fullmatch(r'\d{4}-\d{2}', month):
@@ -113,8 +110,15 @@ def render_month(month, points):
     previous = points.get(previous_period)
     base = Decimal(previous['capital_rub']) if previous else Decimal(point['baseline_rub'] or 0)
     month_name = MONTHS[as_of.month-1].capitalize()
-    lines = [f'📊 Итоги месяца · {month_name} {as_of.year}', '',
-             f'💼 На {as_of:%d.%m} весь портфель — {_rub(capital)}.']
+    lines = [f'📅 Итоги месяца · {month_name} {as_of.year}', '']
+    targets = point['targets']
+    target_capital = Decimal(targets.get('total_capital','0'))
+    if target_capital > 0:
+        lines.append(progress_line('Весь капитал',capital,target_capital,_rub,current_label=f'на {as_of:%d.%m}'))
+        if target_capital > capital:
+            lines.append('До цели · '+_rub(target_capital-capital))
+    else:
+        lines.append(f'💼 Весь портфель на {as_of:%d.%m} · {_rub(capital)}')
     if base > 0:
         change = capital - base
         sign = '+' if change > 0 else ''
@@ -122,38 +126,32 @@ def render_month(month, points):
         if not previous and point['baseline_period']:
             start = date.fromisoformat(point['baseline_period']+'-01')
             label = 'С начала '+MONTHS_GENITIVE[start.month-1]
-        lines += [f'{label} — {sign}{_rub(change)} ({sign}{_pct(share(change,base))}). Это изменение капитала с учётом пополнений.']
-    targets = point['targets']
-    target_capital = Decimal(targets.get('total_capital','0'))
-    if target_capital > 0:
-        progress = share(capital,target_capital)
-        left = target_capital-capital
-        end = f', осталось {_rub(left)}' if left>0 else ', цель достигнута'
-        lines += ['',f'🎯 Цель по капиталу — {_rub(target_capital)}. Сейчас {_pct(progress)} от цели{end}.']
+        lines += [f'📈 {label} · {sign}{_rub(change)} ({sign}{percent(share(change,base))}) с учётом пополнений.']
     allocation = point['allocation']
     group_names = ('акции и акционные фонды','облигации','золото','крипта','деньги','прочее')
-    mix = [name+' '+_pct(allocation[key]) for key,name in zip(CLASSES,group_names) if allocation[key] is not None]
+    mix = [name+' '+percent(allocation[key]) for key,name in zip(CLASSES,group_names) if allocation[key] is not None]
     if mix:
         lines += ['', '🧭 Весь портфель · '+', '.join(mix)+'.']
     broker = point['broker']
     if all(value is not None for value in broker.values()) and all('broker_'+key in targets for key in broker):
-        mix = [name+' '+_pct(broker[key])+' из целевых '+_pct(targets['broker_'+key])
+        mix = [name+' '+percent(broker[key])+' из целевых '+percent(targets['broker_'+key])
                for key,name in [('shares','акции'),('bonds','облигации'),('gold','золото')]]
         lines += ['Т‑Инвестиции отдельно · '+', '.join(mix)+'.']
     followers = point['pulse_followers']
     if point['blog_started'] or followers is not None:
-        blog = 'Наконец начал вести блог об инвестициях.' if point['blog_started'] else 'Блог об инвестициях.'
+        lines.append('')
+        if point['blog_started']:
+            lines.append('✅ Блог об инвестициях запущен.')
         if followers is not None:
             target = Decimal(targets.get('pulse_followers','0'))
             stamp = date.fromisoformat(point['observed_on']).strftime('%d.%m') if point['observed_on'] else None
-            blog += f' В Пульсе {followers} подписчиков'+(f' на {stamp}' if stamp else '')
             if target > 0:
-                blog += f' — {_pct(share(followers,target))} от цели в {target}.'
+                lines.append(progress_line('Подписчики в Пульсе',Decimal(followers),target,lambda value:f'{value:f}',
+                                           current_label=f'на {stamp}' if stamp else 'сейчас'))
             else:
-                blog += '.'
-        lines += ['', '✍️ '+blog]
+                lines.append(f'✍️ Пульс · {followers} подписчиков'+(f' на {stamp}' if stamp else ''))
     if target_capital > capital:
-        lines += ['', 'Продолжаю пополнять портфель, реинвестировать купоны и дивиденды и раз в квартал сверять доли.']
+        lines += ['', '♻️ Пополняю портфель, реинвестирую выплаты и сверяю доли раз в квартал.']
     return Draft('monthly',month,'\n'.join(lines))
 
 
