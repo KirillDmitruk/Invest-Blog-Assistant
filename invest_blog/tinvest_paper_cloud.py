@@ -226,7 +226,7 @@ def main():
             info=json_call(requests.Session(),'POST','https://api.telegram.org/bot'+token+'/getChat',json={'chat_id':chat})
             if not info.get('ok') or info['result'].get('type')!='private':raise ValueError('Private recipient required')
             from .demo_notifications import futures_summary
-            text=futures_summary(before,after,changes)
+            text=futures_summary(after,changes)
             response=json_call(requests.Session(),'POST','https://api.telegram.org/bot'+token+'/sendMessage',json={'chat_id':chat,'text':text})
             if not response.get('ok'):raise ValueError('Notification not confirmed; no send retry')
         print(json.dumps({'mode':'paper','currency':'RUB','positions':len(after['state']['positions']),'changes':len(changes),'status':result['status']}))

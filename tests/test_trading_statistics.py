@@ -22,3 +22,14 @@ def test_missing_open_does_not_invent_profit(tmp_path):
 
 def test_empty_history_has_no_fake_days(tmp_path):
     assert TradingLab(tmp_path/'a.db').overview()['daily_results']==[]
+
+
+def test_recent_closures_and_rate_use_the_full_journal(tmp_path):
+    lab = TradingLab(tmp_path/'a.db')
+    for day, gross in enumerate(('5','1','2','10'), start=1):
+        add(lab,f'2026-11-{day:02d}T12:00:00+00:00',str(day),'close',
+            {'pnl_before_exit_fee':gross,'fee':'1','entry_fee':'1','entry_margin':'500','side':'long'})
+    data = lab.overview()
+    assert data['closed_stats'] == {'wins':2,'total':4,'unmatched':0}
+    assert [row['symbol'] for row in data['recent_closed']] == ['4','3','2']
+    assert [row['net_pnl'] for row in data['recent_closed']] == ['8','0','-1']

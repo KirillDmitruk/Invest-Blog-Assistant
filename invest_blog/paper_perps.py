@@ -1,6 +1,7 @@
 """Autonomous dollar PAPER ledger. Pure simulation: no transport or broker tools."""
 from decimal import Decimal,ROUND_FLOOR,InvalidOperation
 import copy,hashlib,math
+from .demo_notifications import walt_closed_stats
 from .trading_quality import WALT_VERSION, record_close, walt_entry_block
 
 def num(x):
@@ -82,6 +83,8 @@ class PaperEngine:
         fee=qty*fill*num(s['limits']['fee_rate']);s['cash']=amount(num(s['cash'])+gross-fee)
         net=gross-fee-num(p['entry_fee'])-num(p['funding_paid'])
         trade={**p,'exit':amount(fill),'closed_at':at,'reason':reason,'net_pnl':amount(net),'exit_fee':amount(fee)}
+        stats = walt_closed_stats(s)
+        s['closed_stats'] = {'wins': stats['wins'] + (net > 0), 'total': stats['total'] + 1}
         s['closed'].append(trade);s['closed']=s['closed'][-300:]
         if s.get('strategy_version')==WALT_VERSION:record_close(s,key,at,reason.startswith('stop'))
         del s['positions'][key];self.event('close',p,at,{'reason':reason,'pnl':amount(net)})

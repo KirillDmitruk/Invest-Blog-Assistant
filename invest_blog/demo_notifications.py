@@ -40,28 +40,17 @@ def stamp(value):
 def side(value):
     return '↗ Лонг' if value == 'long' else '↘ Шорт'
 
-def render(name, unit, equity, initial, at, positions, events, warnings=()):
-    change = number(equity) - number(initial)
-    lines = [f'🧪 {name} · ДЕМО', stamp(at), '', f'💼 Стоимость: {amount(equity)} {unit}',
-             f'📊 От старта: {result(change, initial, unit)}']
-    for event in events:
-        lines += ['', event]
-    lines += ['', f'📂 Открытые позиции · {len(positions)}']
-    lines += positions or ['Позиций нет · ждём подходящий вход.']
-    if warnings:
-        lines += ['', '⚠️ ' + ' · '.join(str(w)[:200] for w in warnings[:2])]
-    lines += ['', 'Только виртуальные деньги. Общий итог включает открытый PnL.',
-              '% позиций — к марже/ГО; открытый PnL до комиссии выхода.']
-    return '\n'.join(lines)
+def walt_closed_stats(state):
+    if state.get('closed_stats') is not None:
+        return state['closed_stats']
+    trades = state.get('closed', [])
+    return {'wins': sum((number(p.get('net_pnl')) or Decimal(0)) > 0 for p in trades),
+            'total': len(trades)}
+
 
 def walt_summary(state, changes=()):
-    unit='$';positions=[];events=[]
-    for p in state['positions'].values():
-        gross=(number(p['mark'])-number(p['entry']))*number(p['quantity'])*(1 if p['side']=='long' else -1)
-        net=gross-number(p['entry_fee'])-number(p['funding_paid'])
-        positions.append(f'{side(p["side"])} {p["symbol"]} · {p["leverage"]}×\n'
-                        f'   {result(net,p["margin"],unit)} · маржа {amount(p["margin"])} {unit}')
-    reasons={'stop':'стоп','stop_quote':'стоп','take':'тейк','take_quote':'тейк','liquidation_model':'ликвидация в модели'}
+    unit = '$'
+    events = []
     for e in changes:
         if e['kind']=='open':
             p=next((p for p in state['positions'].values() if p['symbol']==e['symbol'] and p['side']==e['side']),None)
@@ -69,42 +58,70 @@ def walt_summary(state, changes=()):
                 events.append(f'🟦 Открыта · {p["symbol"]} · {side(p["side"])} {p["leverage"]}×\n'
                               f'Маржа {amount(p["margin"])} {unit} · вход {price(p["entry"])}\n'
                               f'Стоп {price(p["stop"])} · тейк {price(p["take"])}')
-        elif e['kind']=='close':
-            p=next((p for p in reversed(state['closed']) if p['symbol']==e['symbol'] and p['side']==e['side'] and p['closed_at']==e['at']),None)
-            value=p['net_pnl'] if p else e['pnl']
-            events.append(f'{"✅" if number(value)>=0 else "🔴"} Закрыта · {e["symbol"]} · {side(e["side"])}\n'
-                          f'{result(value,p["margin"] if p else None,unit)} · {reasons.get(e["reason"],e["reason"])}\n'
-                          'Итог после комиссий и фандинга.')
-    warnings=list(state.get('warnings',[]))
-    if state.get('paused'):warnings.insert(0,'Новые входы приостановлены: '+state.get('reason',''))
-    return render('Walt',unit,state['equity'],state['initial_balance'],state.get('last_cycle'),positions,events,warnings)
+    stats = walt_closed_stats(state)
+    wins, total = stats['wins'], stats['total']
+    rate = amount(Decimal(wins) * 100 / total) + '%' if total else '—'
+    equity, initial = state['equity'], state['initial_balance']
+    change = number(equity) - number(initial)
+    lines = ['🧪 Walt · ДЕМО', stamp(state.get('last_cycle')), '',
+             f'💼 Стоимость: {amount(equity)} $', f'📊 От старта: {result(change, initial, unit)}',
+             f'🎯 Прибыльные сделки: {rate} ({wins} из {total})']
+    for event in events:
+        lines.extend(('', event))
+    lines.extend(('', 'Последние закрытые сделки'))
+    recent = sorted(reversed(state['closed']), key=lambda p: p['closed_at'], reverse=True)[:3]
+    reasons = {'stop':'стоп','stop_quote':'стоп','take':'тейк','take_quote':'тейк',
+               'liquidation_model':'ликвидация в модели'}
+    for p in recent:
+        net = number(p.get('net_pnl')) or Decimal(0)
+        icon = '🟢' if net > 0 else '🔴' if net < 0 else '⚪'
+        reason = reasons.get(p['reason'], p['reason'])
+        lines.append(f'{icon} {p["symbol"]} · {side(p["side"])} · {result(p.get("net_pnl"), p.get("margin"), unit)}')
+        lines.append(f'   {stamp(p["closed_at"])} · {reason}')
+    if not recent:
+        lines.append('Закрытых сделок пока нет.')
+    warnings = list(state.get('warnings', []))
+    if state.get('paused'):
+        warnings.insert(0, 'Новые входы приостановлены: '+state.get('reason', ''))
+    if warnings:
+        lines.extend(('', '⚠️ ' + ' · '.join(str(w)[:200] for w in warnings[:2])))
+    lines.extend(('', 'Демо. Итог счёта включает открытый PnL.',
+                  'Итог закрытий — после комиссий и фандинга. % сделки — к марже.'))
+    return '\n'.join(lines)
 
-def futures_summary(before, after, changes=()):
-    s=after['state'];unit='₽';positions=[];events=[]
-    def opening(uid):
-        return next((t['detail'] for t in sorted(before['trades'],key=lambda t:t['id'],reverse=True)
-                     if t['uid']==uid and t['action'].startswith('open_')), {})
-    for uid,p in s['positions'].items():
-        fee=p.get('entry_fee')
-        if fee is None:fee=opening(uid).get('fee')
-        net=number(p['accrued_pnl'])-number(fee) if number(fee) is not None else None
-        positions.append(f'{side(p["side"])} {p["ticker"]} · {p["contracts"]} контр.\n'
-                        f'   {result(net,p["reserved_margin"],unit)} · ГО {amount(p["reserved_margin"])} {unit}')
-    for t in sorted(changes,key=lambda t:t['id']):
-        d=t['detail'];direction=d.get('side','long' if t['action']=='open_long' else 'short')
-        if t['action'].startswith('open_'):
-            p=s['positions'].get(t['uid'],{})
-            events.append(f'🟦 Открыта · {t["ticker"]} · {side(direction)} · {d["contracts"]} контр.\n'
-                          f'ГО {amount(d.get("entry_margin"))} {unit} · вход {price(d["price"])}\n'
-                          f'Стоп {price(p.get("stop"))} · тейк {price(p.get("target"))}')
-        elif t['action']=='close':
-            old=before['state']['positions'].get(t['uid'],{});op=opening(t['uid'])
-            fee=d.get('entry_fee')
-            if fee is None:fee=old.get('entry_fee',op.get('fee'))
-            basis=d.get('entry_margin') or old.get('entry_margin') or op.get('entry_margin')
-            net=number(d['pnl_before_exit_fee'])-number(d['fee'])-number(fee) if number(fee) is not None else None
-            events.append(f'{"✅" if net is not None and net>=0 else "🔴"} Закрыта · {t["ticker"]} · {side(direction)}\n'
-                          f'{result(net,basis,unit)} · {str(d["reason"])[:160]}\nИтог после комиссий.')
-    warnings=[]
-    if s.get('auto_pause_reason'):warnings.append(s['auto_pause_reason'])
-    return render('Т‑Инвестиции',unit,after['account']['equity'],s['budget'],s.get('last_cycle'),positions,events,warnings)
+
+def futures_summary(after, changes=()):
+    state = after['state']
+    equity, initial = after['account']['equity'], state['budget']
+    stats = after['closed_stats']
+    wins, total = stats['wins'], stats['total']
+    rate = amount(Decimal(wins) * 100 / total) + '%' if total else '—'
+    lines = ['🧪 Т‑Инвестиции · ДЕМО', stamp(state.get('last_cycle')), '',
+             f'💼 Стоимость: {amount(equity)} ₽',
+             f'📊 От старта: {result(number(equity)-number(initial), initial, "₽")}',
+             f'🎯 Прибыльные сделки: {rate} ({wins} из {total})']
+    if stats['unmatched']:
+        lines.append(f'Результат не подтверждён: {stats["unmatched"]} закрытий.')
+    for trade in sorted(changes,key=lambda trade:trade['id']):
+        if trade['action'] not in ('open_long','open_short'):
+            continue
+        d = trade['detail']
+        p = state['positions'].get(trade['uid'],{})
+        direction = d.get('side') or trade['action'].removeprefix('open_')
+        lines.extend(('', f'🟦 Открыта · {trade["ticker"]} · {side(direction)} · {d["contracts"]} контр.',
+                      f'ГО {amount(d.get("entry_margin"))} ₽ · вход {price(d["price"])}',
+                      f'Стоп {price(p.get("stop"))} · тейк {price(p.get("target"))}'))
+    lines.extend(('', 'Последние закрытые сделки'))
+    for trade in after['recent_closed']:
+        pnl = number(trade['net_pnl'])
+        icon = '🟢' if pnl is not None and pnl > 0 else '🔴' if pnl is not None and pnl < 0 else '⚪'
+        direction = side(trade['side']) if trade['side'] in ('long','short') else 'направление неизвестно'
+        lines.extend((f'{icon} {trade["symbol"]} · {direction} · {result(pnl, trade["margin"], "₽")}',
+                      f'   {stamp(trade["closed_at"])} · {str(trade["reason"])[:160]}'))
+    if not after['recent_closed']:
+        lines.append('Закрытых сделок пока нет.')
+    if state.get('auto_pause_reason'):
+        lines.extend(('', '⚠️ ' + state['auto_pause_reason']))
+    lines.extend(('', 'Демо. Итог счёта включает открытый PnL.',
+                  'Итог закрытий — после комиссий. % сделки — к ГО на входе.'))
+    return '\n'.join(lines)
