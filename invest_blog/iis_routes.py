@@ -13,10 +13,12 @@ from .iis_review import ReviewStore, analyze_iis, run_review
 from .placements import PlacementStore
 from .portfolio_store import PortfolioStore
 from .iis_portfolio import ResearchAPI, view
+from .iis_benchmarks import MarketData, PERIODS, comparison
 
 
 def register_iis_routes(app, db_path, require_editor):
     reviews = ReviewStore(db_path)
+    market = MarketData()
 
     def configuration():
         settings = Settings.load()
@@ -63,6 +65,14 @@ def register_iis_routes(app, db_path, require_editor):
                          evidence=reviews.evidence(), references=reviews.issuer_data(datetime.now(settings.timezone).date()))
         return dict(report, **common, portfolio=portfolio, account_id=aid, history=reviews.history(aid), next_at=next_at,
                     last_changes=(saved or {}).get('changes', []))
+
+    @app.get('/api/iis-review/benchmarks')
+    def benchmarks(account_id: str | None = None, days: int = 90):
+        settings = configuration()
+        aid = selected(settings, account_id)
+        if days not in PERIODS:
+            raise HTTPException(422, 'Доступные периоды: 30, 90 и 365 дней')
+        return comparison(PortfolioStore(db_path), aid, days, market)
 
     def update(settings, aid):
         try:
