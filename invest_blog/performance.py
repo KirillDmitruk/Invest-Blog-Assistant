@@ -49,13 +49,15 @@ def _decimal(raw) -> Decimal:
     return value
 
 
-def load_history(store: PortfolioStore) -> History:
+def load_history(store: PortfolioStore, *, account_id: str | None = None) -> History:
+    scope = ' WHERE account_id=?' if account_id is not None else ''
+    params = (account_id,) if account_id is not None else ()
     with store.connect() as db:
         # Requiring the union of all accounts prevents optimistic aggregation.
-        accounts = {r[0] for r in db.execute('SELECT DISTINCT account_id FROM portfolio_snapshots')}
+        accounts = {r[0] for r in db.execute('SELECT DISTINCT account_id FROM portfolio_snapshots' + scope, params)}
         valuations_by_day: dict[date, dict[str, Decimal]] = defaultdict(dict)
         timestamps_by_day: dict[date, dict[str, datetime | None]] = defaultdict(dict)
-        for r in db.execute('SELECT day,account_id,total_rub,captured_at FROM portfolio_snapshots ORDER BY day'):
+        for r in db.execute('SELECT day,account_id,total_rub,captured_at FROM portfolio_snapshots' + scope + ' ORDER BY day', params):
             day = date.fromisoformat(r['day'])
             valuations_by_day[day][r['account_id']] = _decimal(r['total_rub'])
             try:
@@ -74,11 +76,11 @@ def load_history(store: PortfolioStore) -> History:
             times = list(timestamps_by_day[d].values())
             capture_times[d] = (min(times), max(times)) if times and all(t is not None for t in times) else None
         ranges: dict[str, list[tuple[date, date]]] = defaultdict(list)
-        for r in db.execute('SELECT account_id,first_day,last_day FROM operation_import_ranges'):
+        for r in db.execute('SELECT account_id,first_day,last_day FROM operation_import_ranges' + scope, params):
             ranges[r['account_id']].append((date.fromisoformat(r['first_day']), date.fromisoformat(r['last_day'])))
         flows = []
         obstacles = []
-        for r in db.execute('SELECT executed_at,kind,amount,currency FROM broker_operations ORDER BY executed_at'):
+        for r in db.execute('SELECT executed_at,kind,amount,currency FROM broker_operations' + scope + ' ORDER BY executed_at', params):
             typ = r['kind'] or ''
             if typ not in INPUTS | OUTPUTS | NON_CASH_TRANSFERS and not (
                 typ.startswith('OPERATION_TYPE_INPUT_') or typ.startswith('OPERATION_TYPE_OUTPUT_')):
@@ -164,7 +166,7 @@ def _xirr(flows: list[tuple[date, Decimal]]) -> float | None:
     return uniq[0] if len(uniq) == 1 and isfinite(uniq[0]) else None
 
 
-def evaluate(history: History, start: date, end: date, *, detailed=False) -> dict:
+def evaluate(history: History, start: date, end: date, *, detailed=False, include_curve=False) -> dict:
     result = {'status': 'unavailable', 'from': start.isoformat(), 'to': end.isoformat(),
               'twr_pct': None, 'xirr_pct': None, 'profit_rub': None,
               'net_contributions_rub': None, 'start_value_rub': None, 'end_value_rub': None,
@@ -221,6 +223,7 @@ def evaluate(history: History, start: date, end: date, *, detailed=False) -> dic
                    'external_flows': len(flows), 'snapshots': len(valuations)})
     chain = Decimal(1)
     has_weighted_flow = False
+    curve = [{'date': start.isoformat(), 'return_pct': 0.0}] if include_curve else None
     for (d0, v0), (d1, v1) in zip(valuations, valuations[1:]):
         t0, t1 = cutoff[d0][0], cutoff[d1][0]
         step_flows = [f for f in flows if t0 < f.when <= t1]
@@ -240,12 +243,17 @@ def evaluate(history: History, start: date, end: date, *, detailed=False) -> dic
             result['reason'] = 'Возврат не может быть рассчитан из данного потока и стоимости'
             return result
         chain *= multiplier
+        if curve is not None:
+            curve.append({'date': d1.isoformat(), 'return_pct': round(float((chain - 1) * 100), 4)})
         if step_flows:
             has_weighted_flow = True
     result['twr_pct'] = round(float((chain - 1) * 100), 4)
     result['exact_twr'] = not has_weighted_flow
     if has_weighted_flow:
         result['warnings'].append('TWR — приближение: сцепленный Modified Dietz, нет оценок непосредственно в моменты пополнений и выводов.')
+    if curve is not None:
+        result.update(status='ok', curve=curve)
+        return result
     irr_flows = [(start,-start_value)] + [(f.day,-f.value) for f in flows] + [(end,end_value)]
     irr = _xirr(irr_flows)
     if irr is not None:
