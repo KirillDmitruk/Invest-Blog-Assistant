@@ -295,7 +295,6 @@
  <div class="card metric"><div class="name">Погашения за период</div><div class="value" id="actualRepayments">—</div><div class="help">₽, возврат капитала, не прибыль</div></div>
  <div class="card metric"><div class="name">Пополнения за период</div><div class="value" id="actualDeposits">—</div><div class="help">₽, не инвестиционный доход</div></div>
  <div class="card full"><h2>Поступления по месяцам</h2><div class="chart"><canvas id="actualIncome"></canvas></div><p class="hint">Данные по исполненным операциям, без искусственного пересчёта других валют. Текущий месяц не завершён.</p></div>
- <div class="card full"><h2>Помесячная детализация</h2><div class="scroll" id="incomeTable"></div></div>
  <div class="card full"><div class="note">Полученные купоны и дивиденды — денежные потоки, а не полная доходность портфеля. Пополнения и погашения отражаются отдельно. Налоги и комиссии пока не учитываются в этих суммах отдельно.</div></div>
 </div>
 </section>
@@ -1142,10 +1141,6 @@ function renderIncome(){let months=state.bonds.actual_income.months;
  const sum=k=>months.reduce((s,m)=>s+(m[k].RUB||0),0);
  el('actualCoupons').textContent=rub(sum('coupons'));el('actualDividends').textContent=rub(sum('dividends'));
  el('actualRepayments').textContent=rub(sum('repayments'));el('actualDeposits').textContent=rub(sum('deposits'));
- table('incomeTable',['Месяц','Купоны','Дивиденды','Погашения','Пополнения','Полнота'],months.map(x=>[
-  x.month,currencyMap(x.coupons),currencyMap(x.dividends),currencyMap(x.repayments),currencyMap(x.deposits),
-  x.status==='complete'?'Полный месяц':x.status==='partial'?'Текущий месяц': 'История неполная'
- ]));
 }
 function renderRisk(){let a=state.risk;if(!a?.has_data){el('healthScore').textContent='н/д';return}
  el('healthScore').textContent=a.health.score===null?'н/д':num(a.health.score)+'/100';
