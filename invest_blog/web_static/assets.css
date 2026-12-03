@@ -227,3 +227,25 @@
 @media (max-width: 550px) {
   .chart:not(.sm) { height: 245px; }
 }
+
+.capital-plot { position: relative; }
+.capital-tooltip {
+  position: absolute;
+  z-index: 1;
+  inset: auto auto calc(50% - 27px) 50%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 5px;
+  max-width: 100%;
+  width: max-content;
+  padding: 9px 12px;
+  border: 1px solid #7186a8;
+  border-radius: 9px;
+  background: #10192b;
+  color: #e8f2ff;
+  box-shadow: 0 6px 16px #0007;
+  font-size: .85rem;
+  text-align: center;
+  pointer-events: none;
+}
+.capital-tooltip[hidden] { display: none; }

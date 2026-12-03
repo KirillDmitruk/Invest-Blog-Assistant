@@ -310,6 +310,47 @@
     }
     return line;
   }
+  function renderDonut(plot, segments){
+    const wrapper=plot.parentElement;
+    wrapper.querySelector('.capital-tooltip')?.remove();
+    const tooltip=txt('div','');
+    tooltip.className='capital-tooltip';
+    tooltip.setAttribute('role','tooltip');
+    tooltip.hidden=true;
+    wrapper.append(tooltip);
+    let active=null;
+    function select(segment){
+      if(segment===active)return;
+      active=segment;
+      const stops=segments.map(({start,end,color},index)=>{
+        const fill=segments[index]===segment?'color-mix(in srgb, '+color+' 72%, white)':color;
+        return fill+' '+start+'% '+end+'%';
+      });
+      plot.style.setProperty('--capital-slices',stops.length?'conic-gradient('+stops.join(',')+')':'var(--line)');
+      tooltip.hidden=!segment;
+      if(segment)tooltip.replaceChildren(txt('strong',segment.label),
+        txt('span',segment.share.toLocaleString('ru-RU',{maximumFractionDigits:2})+'% · '+segment.amount));
+    }
+    function hit(event){
+      const rect=plot.getBoundingClientRect();
+      const x=event.clientX-rect.left-rect.width/2,y=event.clientY-rect.top-rect.height/2;
+      const radius=Math.hypot(x,y)/(rect.width/2);
+      const angle=(Math.atan2(x,-y)/(2*Math.PI)+1)%1*100;
+      select(radius>=.76&&radius<=1?segments.find(({start,end})=>angle>=start&&angle<end):undefined);
+    }
+    plot.onpointermove=hit;
+    plot.onpointerdown=hit;
+    plot.onpointerleave=event=>{if(event.pointerType!=='touch')select();};
+    for(const segment of segments){
+      const {item}=segment;
+      if(item.tagName!=='BUTTON')item.tabIndex=0;
+      item.onfocus=()=>select(segment);
+      item.onblur=()=>select();
+      item.onpointerenter=()=>select(segment);
+      item.onpointerleave=()=>select();
+    }
+    select();
+  }
   function renderCapital(filter,totalRub){
     const opened=new Set([...el('assetsAllocation').querySelectorAll('details[open]')].map(node=>node.dataset.group));
     const groups=new Map();
@@ -349,10 +390,6 @@
       ' Кольцо показывает доли четырёх секторов. Итог в центре включает также деньги и сбережения.');
     for(const [key,[label,color]] of visible){
       const group=groups.get(key),share=ready&&group.rubles>=0&&(capitalMode!=='markets'||Object.hasOwn(goals,key))?group.rubles/positive:0;
-      if(share>0){
-        const end=offset+share*100;
-        slices.push(color+' '+offset+'% '+end+'%');offset=end;
-      }
       const summary=txt('summary','');
       const block=document.createElement('details');block.className='capital-group';block.dataset.group=key;
       block.style.setProperty('--capital-accent',color);block.open=opened.has(key);
@@ -386,10 +423,15 @@
       }else if(shareLabel){percentages.textContent=shareLabel;}
       item.append(txt('span',label),amounts,percentages);
       item.onclick=()=>{block.open=true;summary.focus();block.scrollIntoView({block:'nearest',behavior:'smooth'})};
+      if(share>0){
+        const end=offset+share*100;
+        slices.push({start:offset,end,color,label,share:share*100,amount:labelValue+' · '+dollarLabel,item});
+        offset=end;
+      }
       legend.append(item);breakdown.append(block);
     }
     if(!visible.length)legend.append(txt('p','Пока нет оценённых позиций.'));
-    plot.style.setProperty('--capital-slices',slices.length?'conic-gradient('+slices.join(',')+')':'var(--line)');
+    renderDonut(plot,slices);
   }
   const movementNames={balance:'Уточнение остатка',deposit:'Пополнение',withdrawal:'Вывод',purchase:'Покупка за USDT',sale:'Из позиции в USDT'};
   function renderWaltCash(){
@@ -464,16 +506,16 @@
     for(const [symbol,label,color] of ordered){
       const target=data.walt_crypto_targets?.[symbol]??0;
       const value=values.get(symbol),share=total>0?100*value/total:0;
-      if(share>0){slices.push(color+' '+offset+'% '+(offset+share)+'%');offset+=share;}
       const item=txt('div','');item.className='capital-legend-item';
       item.style.setProperty('--capital-accent',color);
       const formatted=total>0?share.toLocaleString('ru-RU',{maximumFractionDigits:1})+'%':'—';
       const displayLabel=symbol==='other'||label===symbol?label:label+' '+'·'+' '+symbol;
       item.append(txt('span',displayLabel),txt('strong',usd(value)),txt('small',formatted+' · цель '+target.toLocaleString('ru-RU',{maximumFractionDigits:3})+'%'));
+      if(share>0){slices.push({start:offset,end:offset+share,color,label:displayLabel,share,amount:usd(value),item});offset+=share;}
       legend.append(item);
     }
     el('waltCryptoTotal').textContent=usd(total);
-    el('waltCryptoDonut').style.setProperty('--capital-slices',slices.length?'conic-gradient('+slices.join(',')+')':'var(--line)');
+    renderDonut(el('waltCryptoDonut'),slices);
     el('waltCryptoNote').textContent='Свободные USDT и золото учитываются отдельно.'+
       (missing?' Доли рассчитаны по позициям с доступной оценкой.':'');
   }
@@ -500,7 +542,6 @@
     for(const [index,[label,value]] of [...values].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).entries()){
       const color='hsl('+Math.round((index*137.508+200)%360)+' 75% 68%)';
       const share=total>0?100*value/total:0;
-      if(share>0){slices.push(color+' '+offset+'% '+(offset+share)+'%');offset+=share;}
       const item=txt('div','');item.className='capital-legend-item';
       item.style.setProperty('--capital-accent',color);
       const symbol=label.split(' · ')[0].trim().toUpperCase();
@@ -508,11 +549,12 @@
       const actual=total>0?share.toLocaleString('ru-RU',{maximumFractionDigits:1})+'%':'—';
       const plan=target==null?'':' · цель '+target.toLocaleString('ru-RU')+'%';
       item.append(txt('span',label),txt('strong',usd(value)),txt('small',actual+plan));
+      if(share>0){slices.push({start:offset,end:offset+share,color,label,share,amount:usd(value),item});offset+=share;}
       legend.append(item);
     }
     if(!values.size)legend.append(txt('p','Оценки акций и фондов пока отсутствуют.'));
     el('waltStocksTotal').textContent=usd(total);
-    el('waltStocksDonut').style.setProperty('--capital-slices',slices.length?'conic-gradient('+slices.join(',')+')':'var(--line)');
+    renderDonut(el('waltStocksDonut'),slices);
   }
   function renderWaltHoldings(){
     const host=el('waltQuotedPositions');
