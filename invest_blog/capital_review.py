@@ -32,7 +32,9 @@ def manual_market(row):
     source = row['source']
     if source == 'walt_other' or symbol == 'NVDA-RM':
         return 'international'
-    if source in ('walt_crypto', 'cifra') or (source == 'bybit' and name.startswith('КРИПТО')):
+    if source in ('walt_crypto', 'cifra', 'binance') or (
+        source == 'bybit' and (symbol in CRYPTO_IDS or name.startswith('КРИПТО'))
+    ):
         return 'crypto'
     if source == 'sber' and 'ПДС' in name:
         return 'savings'

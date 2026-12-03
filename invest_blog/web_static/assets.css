@@ -108,3 +108,47 @@
   .capital-position { grid-template-columns: minmax(0, 1fr) auto; }
   .capital-position button { grid-column: 1 / -1; justify-self: end; }
 }
+
+#waltCryptoLegend .capital-legend-item, #waltStocksLegend .capital-legend-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(8ch, auto) minmax(17ch, auto);
+  align-items: baseline;
+  gap: 6px 14px;
+  padding: 9px 12px;
+  border-inline-start: 3px solid var(--capital-accent);
+  background: color-mix(in srgb, var(--capital-accent) 9%, #172234);
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 700px) {
+  #waltCryptoLegend .capital-legend-item, #waltStocksLegend .capital-legend-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  #waltCryptoLegend .capital-legend-item small, #waltStocksLegend .capital-legend-item small {
+    grid-column: 1 / -1;
+  }
+}
+
+.capital-platform {
+  display: inline-block;
+  margin-inline-start: .55rem;
+  padding: .1rem .42rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  color: var(--muted);
+  font-size: .75rem;
+  vertical-align: middle;
+}
+
+#capitalLegend.capital-legend-with-goals .capital-legend-item {
+  grid-template-columns: minmax(0, 1fr) auto minmax(10ch, auto);
+}
+
+@media (max-width: 700px) {
+  #capitalLegend.capital-legend-with-goals .capital-legend-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  #capitalLegend.capital-legend-with-goals small:not(:empty) {
+    grid-column: 1 / -1;
+  }
+}

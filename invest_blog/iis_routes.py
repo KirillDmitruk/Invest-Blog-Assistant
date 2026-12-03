@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import Lock
 
 from fastapi import BackgroundTasks, HTTPException, Request
 from fastapi.responses import HTMLResponse
@@ -19,6 +20,7 @@ from .iis_benchmarks import MarketData, PERIODS, comparison
 def register_iis_routes(app, db_path, require_editor):
     reviews = ReviewStore(db_path)
     market = MarketData()
+    benchmark_sync = Lock()
 
     def configuration():
         settings = Settings.load()
@@ -73,6 +75,36 @@ def register_iis_routes(app, db_path, require_editor):
         if days not in PERIODS:
             raise HTTPException(422, 'Доступные периоды: 30, 90 и 365 дней')
         return comparison(PortfolioStore(db_path), aid, days, market)
+
+    @app.post('/api/iis-review/benchmarks/refresh')
+    def refresh_benchmarks(request: Request, account_id: str | None = None, days: int = 90):
+        require_editor(request)
+        settings = configuration()
+        aid = selected(settings, account_id)
+        if days not in PERIODS:
+            raise HTTPException(422, 'Доступные периоды: 30, 90 и 365 дней')
+        if not settings.invest_token:
+            raise HTTPException(422, 'Не задан TINVEST_TOKEN')
+        if not benchmark_sync.acquire(blocking=False):
+            raise HTTPException(409, 'Обновление графика уже выполняется')
+        try:
+            from .sync import PortfolioSync
+            store = PortfolioStore(db_path)
+            today = datetime.now(settings.timezone).date()
+            api = ResearchAPI(settings.invest_token, settings.timezone)
+            with store.connect() as db:
+                last_day = db.execute(
+                    'SELECT MAX(last_day) FROM operation_import_ranges WHERE account_id=?',
+                    (aid,)).fetchone()[0]
+            days_to_sync = max(14, (today - datetime.fromisoformat(last_day).date()).days + 1) if last_day else days
+            with api.session:
+                PortfolioSync(api, (aid,), store).run(today, days=min(3650, days_to_sync))
+            return comparison(store, aid, days, market)
+        except Exception as exc:
+            logging.getLogger(__name__).warning('IIS chart refresh failed: %s', type(exc).__name__)
+            raise HTTPException(503, 'Не удалось обновить снимок и операции Т-Инвестиций') from exc
+        finally:
+            benchmark_sync.release()
 
     def update(settings, aid):
         try:

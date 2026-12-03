@@ -282,6 +282,9 @@ def test_closed_trade_keeps_entry_margin_when_current_margin_changes(lab):
     market=Market();lab.cycle(market,CLOCK)
     entry=lab.overview()['state']['positions']['a']
     assert Decimal(entry['entry_margin'])==Decimal('625')
+    risk_ticks = abs(Decimal(entry['entry'])-Decimal(entry['stop'])) / Decimal(entry['tick'])
+    target_ticks = abs(Decimal(entry['target'])-Decimal(entry['entry'])) / Decimal(entry['tick'])
+    assert target_ticks == (3 * int(risk_ticks) + 1) // 2
     market.margin='600';market.clock=CLOCK+timedelta(minutes=5);lab.cycle(market,market.clock)
     assert Decimal(lab.overview()['state']['positions']['a']['reserved_margin'])==Decimal('750')
     lab.close_position('a',market,market.clock)

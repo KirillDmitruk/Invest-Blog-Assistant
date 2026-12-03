@@ -24,6 +24,9 @@ def prepare(db):
         CREATE TABLE IF NOT EXISTS full_portfolio_months (
             month TEXT PRIMARY KEY, captured_at TEXT NOT NULL, payload TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS full_portfolio_days (
+            day TEXT PRIMARY KEY, captured_at TEXT NOT NULL, capital_rub TEXT NOT NULL
+        );
     ''')
 
 
@@ -64,6 +67,7 @@ def observe(db, summary, stamp):
         return
     total = summary['combined']['total_rub']
     as_of = stamp.date().isoformat()
+    captured_at = stamp.astimezone(timezone.utc).isoformat()
     config = preferences(db)
     weights, broker, broker_total = portfolio_weights(summary)
     goal_types = ('total_capital', 'pulse_followers', 'broker_shares', 'broker_bonds', 'broker_gold')
@@ -84,7 +88,10 @@ def observe(db, summary, stamp):
     db.execute('''INSERT INTO full_portfolio_months(month,captured_at,payload) VALUES(?,?,?)
         ON CONFLICT(month) DO UPDATE SET captured_at=excluded.captured_at,payload=excluded.payload
         WHERE excluded.captured_at >= full_portfolio_months.captured_at''',
-        (as_of[:7], stamp.astimezone(timezone.utc).isoformat(), json.dumps(point,ensure_ascii=False)))
+        (as_of[:7], captured_at, json.dumps(point,ensure_ascii=False)))
+    db.execute('''INSERT INTO full_portfolio_days(day,captured_at,capital_rub) VALUES(?,?,?)
+        ON CONFLICT(day) DO UPDATE SET captured_at=excluded.captured_at,capital_rub=excluded.capital_rub
+        WHERE excluded.captured_at >= full_portfolio_days.captured_at''', (as_of, captured_at, total))
 
 
 def recent_points(db):

@@ -89,37 +89,50 @@
       : 'ИИС: доходность по сохранённым снимкам. В периоде не было внешних денежных потоков.';
   }
 
-  async function load() {
+  async function load(manual=false) {
     controller?.abort();
     const account = panel.dataset.account || '';
     if (!account || panel.closest('#report').hidden) return;
     const request = new AbortController();
     controller=request;
-    el('benchmarkResult').hidden=true;
-    el('benchmarkStatus').textContent='Загружаем историю доходности…';
+    const button=el('benchmarkReload');
+    button.disabled=manual;
+    el('benchmarkStatus').textContent=manual?'Обновляем снимок и операции Т-Инвестиций…':'Загружаем историю доходности…';
     const params=new URLSearchParams({account_id:account, days:el('benchmarkDays').value});
     try {
-      const response=await fetch('/api/iis-review/benchmarks?'+params,{signal:request.signal,cache:'no-store'});
-      if (!response.ok) throw new Error('HTTP '+response.status);
+      const options={signal:request.signal,cache:'no-store'};
+      if(manual){
+        const token=await fetch('/api/editor-token',options).then(r=>r.json());
+        options.method='POST';
+        options.headers={'X-CSRF-Token':token.token};
+      }
+      const response=await fetch('/api/iis-review/benchmarks'+(manual?'/refresh':'')+'?'+params,options);
+      if(!response.ok){
+        const error=await response.json().catch(()=>({}));
+        throw new Error(typeof error.detail==='string'?error.detail:'HTTP '+response.status);
+      }
       const data=await response.json();
       if (request.signal.aborted) return;
       if (data.reason) {
         el('benchmarkStatus').textContent='Доходность не рассчитана: '+data.reason+'.';
       } else {
         draw(data);
+        if(manual&&data.to)el('benchmarkStatus').append(' Данные до '+when(data.to)+'.');
       }
     } catch (error) {
-      if (!request.signal.aborted) el('benchmarkStatus').textContent='Не удалось загрузить сравнение. Попробуй обновить график.';
+      if (!request.signal.aborted) el('benchmarkStatus').textContent='Не удалось обновить график. '+error.message;
+    }finally{
+      if(controller===request)button.disabled=false;
     }
   }
 
-  el('benchmarkDays').addEventListener('change', load);
-  el('benchmarkReload').addEventListener('click', load);
+  el('benchmarkDays').addEventListener('change',()=>load());
+  el('benchmarkReload').addEventListener('click',()=>load(true));
   el('account').addEventListener('change',()=>{
     controller?.abort();
     panel.dataset.account='';
     el('benchmarkResult').hidden=true;
     el('benchmarkStatus').textContent='Загружаем выбранный счёт…';
   });
-  document.addEventListener('iis:benchmark-account', load);
+  document.addEventListener('iis:benchmark-account',()=>load());
 })();

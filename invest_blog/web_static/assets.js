@@ -1,4 +1,4 @@
-/* Consolidated capital and manual Walt positions. */
+/* Consolidated capital and manually recorded holdings. */
 (() => {
   const section = (id, html) => {
     const n=document.createElement('section');n.id='page-'+id;n.className='section';n.innerHTML=html;
@@ -8,7 +8,7 @@
     return n;
   };
   section('assets', `
-    <div class="editor-toolbar"><label>Показывать <select id="assetsFilter" class="editor-input"><option value="all">Весь капитал</option><option value="tinvest">Т-Инвестиции</option><option value="walt">Walt</option></select></label><div class="editor-buttons"><button type="button" id="assetsAdd">Добавить оценку</button><button type="button" id="assetsRefresh">Обновить обзор</button><button type="button" id="assetsSnapshot">Сохранить снимок</button><button type="button" id="assetsOpenWalt">Позиции Walt</button></div></div>
+    <div class="editor-toolbar"><label>Показывать <select id="assetsFilter" class="editor-input"><option value="all">Весь капитал</option><option value="tinvest">Т-Инвестиции</option><option value="walt">Walt</option><option value="binance">Binance</option><option value="bybit">Bybit</option></select></label><div class="editor-buttons"><button type="button" id="assetsAdd">Добавить оценку</button><button type="button" id="assetsRefresh">Обновить обзор</button><button type="button" id="assetsSnapshot">Сохранить снимок</button><button type="button" id="assetsOpenWalt">Позиции Walt</button></div></div>
     <div id="assetsFeedback" role="status"></div><div id="assetsLiveStatus" class="capital-live-status"></div><div id="assetsWarnings"></div>
     <div class="grid">
       <div class="card half capital-hero"><div class="name">Стоимость портфеля</div><h2 id="assetsTotalRub">—</h2><p class="hint" id="assetsTotalHint"></p></div>
@@ -17,13 +17,17 @@
         <div class="editor-buttons"><button type="button" id="capitalByMarkets" aria-pressed="true">По рынкам</button>
         <button type="button" id="capitalByPlatforms" aria-pressed="false">По площадкам</button></div></div>
         <div class="capital-layout">
-          <div class="capital-plot"><div id="capitalDonut" class="capital-donut" aria-hidden="true"><div><span id="capitalDonutLabel"></span><strong id="capitalDonutTotal"></strong></div></div></div>
+          <div class="capital-plot"><div id="capitalDonut" class="capital-donut" aria-hidden="true"><div><span id="capitalDonutLabel"></span><strong id="capitalDonutTotal"></strong><span id="capitalDonutUsd"></span></div></div></div>
           <div id="capitalLegend" class="capital-legend"></div>
         </div>
-        <p class="hint" id="capitalChartNote"></p><div id="assetsAllocation" class="capital-breakdown"></div>
+        <p class="hint" id="capitalChartNote"></p><p class="hint" id="capitalBrokerComposition"></p><div id="assetsAllocation" class="capital-breakdown"></div>
       </div>
       <div class="card full"><h2>Оценка баланса</h2><div id="assetsBalanceReview" class="balance-review"></div>
         <p class="hint">Рынок Т-Инвестиций определён по брокерскому счёту. У фондов может быть другая география и валюта активов.</p></div>
+    </div>
+    <dialog id="assetsDetailsDialog" aria-label="Управление оценками">
+      <form method="dialog" class="editor-buttons"><button type="submit">Закрыть</button></form>
+      <div class="grid">
       <div class="card half"><h2>Т-Инвестиции</h2><div id="assetsBroker"></div><button type="button" class="editor-btn" id="assetsBrokerLink">Открыть аналитику брокера</button></div>
       <div class="card half"><h2>Walt</h2><div id="assetsWalt"></div><p class="hint">Котировки CoinGecko. Количество из скриншотов оценено по стоимости позиции и цене токена. После покупок и продаж его нужно обновить.</p></div>
       <div class="card full"><div class="editor-toolbar"><h2>Bybit</h2><button type="button" id="assetsBybitRefresh">Обновить Bybit</button></div>
@@ -39,9 +43,9 @@
           <label>Дата оценки<input id="assetsManualDate" type="date" required></label>
           <label>Прибыль или убыток<select id="assetsManualPnlMode"><option value="">Неизвестно</option><option value="amount">В валюте оценки</option><option value="pct">В процентах</option></select></label>
           <label id="assetsManualPnlField" style="display:none">Результат со знаком<input id="assetsManualPnl" inputmode="decimal" placeholder="Например, +15 или −6,5"></label>
-          <label data-walt-reference>Тикер Walt<select id="assetsManualSymbol"></select></label>
-          <label data-walt-reference>Цена токена на дату оценки, USD<input id="assetsManualAnchor" inputmode="decimal"></label>
-          <label data-walt-reference>Точное количество, если известно<input id="assetsManualQuantity" inputmode="decimal"></label>
+          <label data-market-reference>Тикер для котировок<select id="assetsManualSymbol"></select></label>
+          <label data-market-reference>Цена токена на дату оценки, USD<input id="assetsManualAnchor" inputmode="decimal"></label>
+          <label data-market-reference>Количество токенов<input id="assetsManualQuantity" inputmode="decimal"></label>
           <label style="display:flex;align-items:center"><input id="assetsManualLocked" type="checkbox" style="width:auto"> Актив заблокирован</label>
           <div class="goal-actions"><button id="assetsManualSave" type="submit">Сохранить</button><button id="assetsManualReset" type="button">Очистить форму</button></div>
         </form>
@@ -52,7 +56,8 @@
       <div class="card full"><h2>История оценок</h2><div id="assetsHistory" class="scroll"></div><p class="hint">Снимки сохраняются при изменении позиций, курса и по кнопке. Это история стоимости, а не доходности: изменения включают покупки, продажи и переводы. Общая доходность недоступна без истории операций.</p></div>
       <div class="card full"><div class="editor-toolbar"><h2>Месячная сводка</h2><button type="button" id="assetsMonthlySync">Обновить в облаке</button></div>
         <div id="assetsMonthlyFeedback" role="status"></div><p class="hint">Для черновика в Telegram передаются итог, доли и прогресс по целям.</p></div>
-    </div>`);
+      </div>
+    </dialog>`);
   section('walt', `
     <div class="editor-buttons"><button type="button" id="waltOverview">Все активы</button><button type="button" id="waltRefresh">Обновить список</button></div>
     <div id="waltFeedback" role="status"></div>
@@ -61,8 +66,8 @@
       <div class="card half capital-hero capital-hero-secondary"><div class="name">Свободный USDT по журналу</div><h2 id="waltCashValue">—</h2><p class="hint" id="waltCashFlows"></p></div>
       <div class="card full"><h2>Движения Walt</h2><div id="waltCashFeedback" role="status"></div>
         <form id="waltCashForm" class="goal-form">
-          <label>Операция<select id="waltCashKind"><option value="deposit">Пополнение</option><option value="withdrawal">Вывод</option>
-            <option value="purchase">Из USDT в позицию</option><option value="sale">Из позиции в USDT</option></select></label>
+          <label>Операция<select id="waltCashKind"><option value="balance">Указать текущий остаток</option><option value="deposit" selected>Пополнение</option><option value="withdrawal">Вывод</option>
+            <option value="sale">Из позиции в USDT</option></select></label>
           <label>Сумма USDT<input id="waltCashAmount" inputmode="decimal" required placeholder="Например, 50"></label>
           <label>Дата<input id="waltCashDate" type="date" required></label>
           <label>Заметка<input id="waltCashNote" maxlength="400" placeholder="Откуда поступили средства"></label>
@@ -72,6 +77,17 @@
         <p class="hint" id="waltCashHelp"></p>
         <details id="waltCashHistory"><summary>История движений</summary><div id="waltCashRows"></div></details>
       </div>
+      <div class="card full"><h2>Покупка актива Walt</h2><form id="waltPurchaseForm" class="goal-form"><label>Актив<select id="waltPurchaseSymbol" required></select></label><label>Сумма USDT<input id="waltPurchaseAmount" inputmode="decimal" required placeholder="20"></label><button type="submit">Записать покупку</button></form><p class="hint">Количество рассчитывается по свежей рыночной цене.</p><p class="hint" id="waltPurchaseQuote" aria-live="polite"></p><div id="waltPurchaseFeedback" role="status"></div></div>
+      <div class="card full capital-composition">
+        <h2>Распределение крипты Walt</h2>
+        <div class="capital-layout">
+          <div class="capital-plot"><div id="waltCryptoDonut" class="capital-donut" aria-hidden="true"><div><span>Криптовалюта Walt</span><strong id="waltCryptoTotal"></strong></div></div></div>
+          <div id="waltCryptoLegend" class="capital-legend"></div>
+        </div>
+        <p class="hint" id="waltCryptoNote">Свободные USDT и золото учитываются отдельно.</p>
+      </div>
+      <div class="card full capital-composition"><h2>Распределение акций и фондов Walt</h2>
+      <div class="capital-layout"><div class="capital-plot"><div id="waltStocksDonut" class="capital-donut" aria-hidden="true"><div><span>Акции и фонды</span><strong id="waltStocksTotal"></strong></div></div></div><div id="waltStocksLegend" class="capital-legend"></div></div></div>
       <div class="card full"><h2>Рыночные позиции Walt</h2><div id="waltQuotedPositions" class="capital-breakdown"></div></div>
       <details class="card half"><summary id="waltFormTitle">Добавить позицию с точным количеством</summary>
     <form id="waltForm" class="goal-form">
@@ -89,6 +105,7 @@
 
   let data=null, selected=null, fxRevision=0, loading=0, liveBusy=false;
   const form=el('waltForm');
+  const assetsDetailsDialog=el('assetsDetailsDialog');
   const manualForm=el('assetsManualForm'), manualSource=el('assetsManualSource');
   const manualMode=el('assetsManualPnlMode'), manualDate=el('assetsManualDate');
   const manualSymbol=el('assetsManualSymbol');
@@ -116,7 +133,13 @@
   async function mutate(path,method,payload){
     if(!state.editorToken)state.editorToken=(await getJson('/api/editor-token')).token;
     // Format validation errors as readable text instead of [object Object].
-    const response=await fetch('/api/assets'+path,{method,headers:{'Content-Type':'application/json','X-CSRF-Token':state.editorToken},body:JSON.stringify(payload)});
+    const send=token=>fetch('/api/assets'+path,{method,headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(payload)});
+    const usedToken=state.editorToken;
+    let response=await send(usedToken);
+    if(response.status===403){
+      state.editorToken=(await getJson('/api/editor-token')).token;
+      if(state.editorToken!==usedToken)response=await send(state.editorToken);
+    }
     const result=await response.json().catch(()=>({}));
     if(!response.ok){const detail=result.detail;throw Error(Array.isArray(detail)?detail.map(x=>x.loc.slice(1).join('.')+': '+x.msg).join('; '):detail||'Ошибка сохранения')}
     return result;
@@ -128,6 +151,8 @@
     :rub(Number(value));
   const signed=(value,format)=>(Number(value)>0?'+':'')+format(value);
   const markUsd=value=>Number(value).toLocaleString('ru-RU',{maximumFractionDigits:6})+' $';
+  const markRub=value=>Number(value).toLocaleString('ru-RU',{maximumFractionDigits:6})+' ₽';
+  const percentage=value=>signed(value,v=>Number(v).toLocaleString('ru-RU')+'%');
   const timeMsk=stamp=>new Date(stamp).toLocaleString('ru-RU',
     {timeZone:'Europe/Moscow',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' МСК';
   const manualSnapshot=()=>JSON.stringify([...manualForm.elements].filter(x=>x.tagName!=='BUTTON').map(x=>x.type==='checkbox'?x.checked:x.value));
@@ -138,12 +163,14 @@
     if(isBroker||isWalt){manualCurrency.value=isBroker?'RUB':'USD';manualLocked.checked=false}
     el('assetsManualPnlField').style.display=manualMode.value?'':'none';
     el('assetsManualPnl').required=!!manualMode.value;
-    for(const field of manualForm.querySelectorAll('[data-walt-reference]'))field.style.display=isWalt?'':'none';
     const symbols=data?.walt_quote_symbols?.[source]??[];
+    for(const field of manualForm.querySelectorAll('[data-market-reference]'))field.style.display=symbols.length?'':'none';
+    el('assetsManualAnchor').closest('label').style.display=symbols.length&&manualCurrency.value!=='RUB'?'':'none';
     manualSymbol.replaceChildren(new Option('Без переоценки',''),...symbols.map(symbol=>new Option(symbol,symbol)));
     if(symbols.includes(preferredSymbol))manualSymbol.value=preferredSymbol;
     el('assetsManualSourceHint').textContent=isBroker?'При подключённом счёте используется сумма из API Т-Инвестиций.':
-      isWalt?'Для переоценки выбери тикер и введи цену на дату снимка или точное количество.':
+      source==='bybit'?'Укажи тикер и количество каждой монеты. Разбивка по монетам заменяет сводную оценку Bybit.':
+      symbols.length?'Для рыночной переоценки выбери тикер и укажи количество. Для оценки в USD подойдёт и цена на дату снимка.':
       'Суммы и результат можно внести без цены покупки. Доходность всего портфеля по ним не рассчитывается.';
   }
   function resetManual(){
@@ -161,6 +188,7 @@
     el('assetsManualQuantity').value=row.quantity??'';
     updateManualControls(row.quote_symbol??'');manualSaved=manualSnapshot();
     el('assetsManualTitle').textContent='Редактирование · '+row.name;
+    if(!assetsDetailsDialog.open)assetsDetailsDialog.showModal();
     el('assetsManualPanel').open=true;el('assetsManualDetails').open=true;el('assetsManualName').focus();
   }
   function renderManual(){
@@ -175,6 +203,7 @@
         const change=signed(row.display_pnl_amount,v=>nativeMoney(v,row.currency));
         result=result==='—'?change:result+' (≈ '+change+')';
       }
+      if(result==='—'&&row.change_from_snapshot_pct!=null)result=percentage(row.change_from_snapshot_pct)+' к снимку';
       const editButton=txt('button','Изменить');editButton.type='button';editButton.onclick=()=>editManual(row);
       const remove=txt('button','Убрать');remove.type='button';remove.onclick=async()=>{
         if(manualButton.disabled||(manualSelected?.id===row.id&&!canReplaceManual()))return;
@@ -190,7 +219,7 @@
       const actions=txt('div','');actions.className='editor-buttons';actions.append(editButton,remove);
       return [row.name,row.source_label,nativeMoney(row.display_value,row.currency),result,
         row.estimated_cost===null?'—':'≈ '+nativeMoney(row.estimated_cost,row.currency),row.valued_on,
-        row.locked?'Заблокирован':row.included?'Учитывается':row.source==='bybit'?'Заменена снимком Bybit':'Заменена снимком брокера',actions];
+        row.locked?'Заблокирован':row.included?'Учитывается':row.source==='bybit'?'Заменена актуальной оценкой Bybit':'Заменена снимком брокера',actions];
     });
     table('assetsManualList',['Актив','Площадка','Стоимость','Плюс / минус','Расчётная себестоимость','Дата','Статус',''],
       rows.map(row=>[...row.slice(0,-1),'']));
@@ -202,28 +231,52 @@
     tinvest:['Т-Инвестиции','#f5c260'], sber:['Сбер','#58d5ae'],
     walt_other:['Walt · акции и фонды','#a79aff'], walt_crypto:['Walt · крипто','#57ccec'],
     walt_cash:['Walt · свободный USDT','#a4d991'],
-    cifra:['Cifra','#ff8ab8'], bybit:['Bybit','#ff9f69'], locked:['Заблокированные активы','#8dabe7'],
+    cifra:['Cifra','#ff8ab8'], binance:['Binance','#ffd455'], bybit:['Bybit','#ff9f69'], locked:['Заблокированные активы','#8dabe7'],
     cash:['Наличные','#83d6b7'],
     other:['Другие площадки','#b6c5d9'],
   };
   const marketColors={russia:'#f5c260',international:'#a79aff',crypto:'#57ccec',gold:'#ffa872',
     cash:'#a4d991',savings:'#58d5ae',unclassified:'#b6c5d9'};
-  function capitalPosition(row){
+  function allocationUsd(row){
+    if(row.value_usd!=null)return Number(row.value_usd);
+    if(['USD','USDT'].includes(row.currency)&&row.value_native!=null)return Number(row.value_native);
+    const rate=Number(data.fx.usd_rub);
+    return rate>0&&row.value_rub!=null?Number(row.value_rub)/rate:null;
+  }
+  function capitalPosition(row, bothCurrencies=false){
     const line=txt('div','');line.className='capital-position';
     const name=txt('span','');name.append(txt('strong',row.label));
+    if(bothCurrencies){
+      const platforms={tinvest:'Т-Инвестиции',walt:'Walt',binance:'Binance',bybit:'Bybit',cifra:'Cifra',
+        sber:'Сбер',cash:'Наличные',other:'Другая площадка'};
+      const platform=txt('span',platforms[row.source]||row.source);
+      platform.className='capital-platform';
+      name.append(platform);
+    }
     const details=[];
-    if(row.quote)details.push('Цена '+markUsd(row.quote.price_usd),timeMsk(row.quote.as_of)+(row.quote.stale?' · последняя котировка':''));
-    else if(row.average_cost_usd!=null)details.push('Оценка из Walt');
+    if(['binance','bybit'].includes(row.source)&&row.quantity)details.push(row.quantity.replace('.',',')+' ед.');
+    if(row.quote)details.push('Цена '+(row.quote.price_rub==null?markUsd(row.quote.price_usd):markRub(row.quote.price_rub)),
+      timeMsk(row.quote.as_of)+(row.quote.stale?' · последняя котировка':''));
     if(row.average_cost_usd!=null)details.push('Средняя покупка ≈ '+markUsd(row.average_cost_usd));
+    if(row.average_cost_rub!=null)details.push('Средняя покупка ≈ '+markRub(row.average_cost_rub));
     if(details.length){const detail=txt('small',details.join(' · '));detail.className='capital-quote';name.append(detail)}
     const value=txt('strong',row.currency?nativeMoney(row.value_native,row.currency):
       row.value_usd?usd(row.value_usd):rub(Number(row.value_rub)));
     const numbers=txt('span','');numbers.className='capital-position-values';numbers.append(value);
+    if(bothCurrencies){
+      value.textContent=row.value_rub==null?'— ₽':rub(Number(row.value_rub));
+      const dollars=allocationUsd(row);
+      numbers.append(txt('small',dollars==null?'— $':usd(dollars)));
+    }
     if(row.pnl_amount!=null){
       const percent=row.pnl_pct==null?'':' · '+signed(row.pnl_pct,v=>Number(v).toLocaleString('ru-RU')+'%');
       const pnl=txt('small',signed(row.pnl_amount,v=>nativeMoney(v,row.currency))+percent);
       pnl.className=Number(row.pnl_amount)<0?'capital-loss':Number(row.pnl_amount)>0?'capital-gain':'';
       numbers.append(pnl);
+    }else if(row.change_from_snapshot_pct!=null){
+      const change=txt('small',percentage(row.change_from_snapshot_pct)+' к снимку');
+      change.className=Number(row.change_from_snapshot_pct)<0?'capital-loss':Number(row.change_from_snapshot_pct)>0?'capital-gain':'';
+      numbers.append(change);
     }
     line.append(name,numbers);
     if(row.manual_id){
@@ -247,7 +300,13 @@
       if(row.value_rub===null||row.value_rub===undefined)group.priced=false;
       else group.rubles+=Number(row.value_rub);
     }
+    const goals={russia:25,crypto:25,gold:10,international:40};
+    const showGoals=filter==='all'&&capitalMode==='markets';
+    const targetGroups=Object.keys(goals).map(key=>groups.get(key)).filter(Boolean);
+    const targetTotal=targetGroups.every(group=>group.priced)
+      ?targetGroups.reduce((sum,group)=>sum+group.rubles,0):0;
     const plot=el('capitalDonut'),legend=el('capitalLegend'),breakdown=el('assetsAllocation');
+    legend.classList.toggle('capital-legend-with-goals',showGoals);
     legend.replaceChildren();breakdown.replaceChildren();
     const styles=capitalMode==='markets'?Object.fromEntries(
       Object.entries(data.markets).map(([key,label])=>[key,[label,marketColors[key]]])):capitalStyles;
@@ -259,8 +318,13 @@
     let offset=0;
     el('capitalDonutLabel').textContent='В портфеле';
     el('capitalDonutTotal').textContent=totalRub===null?'—':rub(Number(totalRub));
+    const dollarValues=visible.flatMap(([key])=>groups.get(key).rows.map(allocationUsd));
+    el('capitalDonutUsd').textContent=dollarValues.length&&dollarValues.every(value=>value!=null)
+      ?usd(dollarValues.reduce((sum,value)=>sum+value,0)):'— $';
     el('capitalChartNote').textContent=!ready?'Доли появятся, когда будет доступна общая оценка.':
       negative?'Диаграмма показывает положительные остатки. Отрицательные суммы видны в разбивке.':'';
+    if(showGoals&&ready)el('capitalChartNote').append(
+      ' Факт и план сравниваются внутри четырёх целевых сегментов.');
     for(const [key,[label,color]] of visible){
       const group=groups.get(key),share=ready&&group.rubles>=0?group.rubles/positive:0;
       if(share>0){
@@ -271,21 +335,55 @@
       const block=document.createElement('details');block.className='capital-group';block.dataset.group=key;
       block.style.setProperty('--capital-accent',color);block.open=opened.has(key);
       const labelValue=group.priced?rub(group.rubles):'Нет курса';
-      const shareLabel=share>0?(share*100).toLocaleString('ru-RU',{maximumFractionDigits:1})+'%':'';
-      summary.append(txt('strong',label),txt('span',labelValue));
+      const showShare=group.rows.some(row=>!['cash','savings'].includes(row.market));
+      const shareLabel=showShare&&share>0?(share*100).toLocaleString('ru-RU',{maximumFractionDigits:1})+'%':'';
+      const dollarValues=group.rows.map(allocationUsd);
+      const dollarLabel=dollarValues.every(value=>value!=null)
+        ?usd(dollarValues.reduce((sum,value)=>sum+value,0)):'— $';
+      summary.append(txt('strong',label),txt('span',labelValue+' · '+dollarLabel));
       block.append(summary);
-      for(const row of group.rows)block.append(capitalPosition(row));
+      for(const row of group.rows)block.append(capitalPosition(row,true));
       const item=txt('button','');item.type='button';item.className='capital-legend-item';
       item.style.setProperty('--capital-accent',color);
-      item.append(txt('span',label),txt('strong',labelValue),txt('small',shareLabel));
+      const amounts=txt('strong','');amounts.className='capital-position-values';
+      amounts.append(txt('span',labelValue),txt('span',dollarLabel));
+      const percentages=txt('small','');percentages.className='capital-position-values';
+      if(showGoals&&Object.hasOwn(goals,key)){
+        const actual=targetTotal>0?100*group.rubles/targetTotal:null;
+        const percent=number=>number.toLocaleString('ru-RU',{maximumFractionDigits:1})+'%';
+        percentages.append(txt('span',totalRub>0?'Весь капитал '+percent(100*group.rubles/totalRub):'Весь капитал —'));
+        percentages.append(txt('span','Доля сегмента '+(actual==null?'—':percent(actual))+' · цель '+goals[key]+'%'));
+        if(actual!=null){
+          const difference=actual-goals[key];
+          const rubDifference=group.rubles-targetTotal*goals[key]/100;
+          const pp=difference.toLocaleString('ru-RU',{maximumFractionDigits:1,signDisplay:'exceptZero'});
+          percentages.append(txt('span',pp+' п.п. · '+signed(rubDifference,rub)));
+        }
+      }else if(shareLabel){percentages.textContent=shareLabel;}
+      item.append(txt('span',label),amounts,percentages);
       item.onclick=()=>{block.open=true;summary.focus();block.scrollIntoView({block:'nearest',behavior:'smooth'})};
       legend.append(item);breakdown.append(block);
     }
     if(!visible.length)legend.append(txt('p','Пока нет оценённых позиций.'));
     plot.style.setProperty('--capital-slices',slices.length?'conic-gradient('+slices.join(',')+')':'var(--line)');
   }
-  const movementNames={deposit:'Пополнение',withdrawal:'Вывод',purchase:'Из USDT в позицию',sale:'Из позиции в USDT'};
+  const movementNames={balance:'Уточнение остатка',deposit:'Пополнение',withdrawal:'Вывод',purchase:'Покупка за USDT',sale:'Из позиции в USDT'};
   function renderWaltCash(){
+    const select=el('waltPurchaseSymbol'), previous=select.value;
+    select.replaceChildren();
+    for(const [label,symbols] of [
+      ['Криптовалюта',Object.keys(data.walt_crypto_targets||{})],
+      ['Акции и фонды',data.walt_quote_symbols?.walt_other||[]],
+      ['Золото',data.walt_gold_symbols||[]]
+    ]){
+      const group=document.createElement('optgroup');group.label=label;
+      for(const symbol of symbols){
+        const option=txt('option',symbol);option.value=symbol;group.append(option);
+      }
+      if(symbols.length)select.append(group);
+    }
+    if(previous)select.value=previous;
+    renderWaltPurchaseQuote();
     const cash=data.walt.cash;
     el('waltValue').textContent=usd(data.walt.total_usd);
     el('waltCashValue').textContent=nativeMoney(cash.balance_usdt,'USDT');
@@ -296,7 +394,7 @@
     const rows=el('waltCashRows');rows.replaceChildren();
     for(const entry of cash.movements){
       const row=txt('div','');row.className='cash-movement';
-      const info=txt('div','');info.append(txt('strong',movementNames[entry.kind]+' · '+nativeMoney(entry.amount_usdt,'USDT')),
+      const info=txt('div','');info.append(txt('strong',movementNames[entry.kind]+(entry.purchase_symbol?' · '+entry.purchase_symbol:'')+' · '+nativeMoney(entry.amount_usdt,'USDT')),
         txt('p',[entry.occurred_on,entry.reflected?'В журнале, без изменения остатка':'',entry.note].filter(Boolean).join(' · ')));
       const undo=txt('button','Отменить запись');undo.type='button';
       undo.onclick=async()=>{
@@ -307,9 +405,90 @@
         catch(error){feedback('waltCashFeedback',errorText(error),true)}
         finally{undo.disabled=false}
       };
-      row.append(info,undo);rows.append(row);
+      row.append(info);if(!entry.purchase_symbol)row.append(undo);rows.append(row);
     }
     if(!cash.movements.length)rows.append(txt('p','Движений ещё нет.'));
+  }
+  function renderWaltCryptoAllocation(){
+    const targets=[
+      ['BTC','Bitcoin','#f5ad48'],['ETH','Ethereum','#a69bff'],
+      ['BNB','BNB','#f3db69'],['SOL','Solana','#5bdfbb'],
+      ['TRX','TRON','#ff778b'],['XRP','XRP','#69aaff'],['HYPE','Hyperliquid','#80e6ef'],['other','Остальные монеты','#ee91cd']
+    ];
+    const values=new Map(targets.map(([symbol])=>[symbol,0]));
+    let missing=0;
+    const add=(symbol,value)=>{
+      if(value==null||!Number.isFinite(Number(value))){missing++;return;}
+      const key=values.has(symbol)?symbol:'other';
+      values.set(key,values.get(key)+Number(value));
+    };
+    for(const row of data.allocation){
+      if(row.source==='walt'&&row.market==='crypto'&&row.manual_id!=null){
+        const rate=Number(data.fx.usd_rub);
+        add(row.symbol?.toUpperCase(),row.value_usd??(rate>0&&row.value_rub!=null?Number(row.value_rub)/rate:null));
+      }
+    }
+    for(const row of data.positions){
+      const symbol=row.symbol.toUpperCase();
+      if(row.included&&row.kind==='crypto'&&!['XAUT','USDT'].includes(symbol))add(symbol,row.value_usd);
+    }
+    const total=[...values.values()].reduce((sum,value)=>sum+value,0);
+    const legend=el('waltCryptoLegend'),slices=[];
+    legend.replaceChildren();
+    let offset=0;
+    const ordered=targets.sort(([a],[b])=>values.get(b)-values.get(a));
+    for(const [symbol,label,color] of ordered){
+      const target=data.walt_crypto_targets?.[symbol]??0;
+      const value=values.get(symbol),share=total>0?100*value/total:0;
+      if(share>0){slices.push(color+' '+offset+'% '+(offset+share)+'%');offset+=share;}
+      const item=txt('div','');item.className='capital-legend-item';
+      item.style.setProperty('--capital-accent',color);
+      const formatted=total>0?share.toLocaleString('ru-RU',{maximumFractionDigits:1})+'%':'—';
+      const displayLabel=symbol==='other'||label===symbol?label:label+' '+'·'+' '+symbol;
+      item.append(txt('span',displayLabel),txt('strong',usd(value)),txt('small',formatted+' · цель '+target+'%'));
+      legend.append(item);
+    }
+    el('waltCryptoTotal').textContent=usd(total);
+    el('waltCryptoDonut').style.setProperty('--capital-slices',slices.length?'conic-gradient('+slices.join(',')+')':'var(--line)');
+    el('waltCryptoNote').textContent='Свободные USDT и золото учитываются отдельно.'+
+      (missing?' Доли рассчитаны по позициям с доступной оценкой.':'');
+  }
+  const waltStockTargets={SPYX:50,SCHFX:17,IEMGX:10,SPCXX:8,ANTX:3,NVDAX:2.5,MRVLX:1.5,
+    KOX:1.5,AAPLX:1.5,JNJX:1.5,XOMX:1.5,TSLAX:1,INTCX:1};
+  function renderWaltStockAllocation(){
+    const values=new Map();
+    function add(label,value){
+      if(value!=null&&Number.isFinite(Number(value)))values.set(label,(values.get(label)||0)+Number(value));
+    }
+    const rate=Number(data.fx.usd_rub);
+    for(const row of data.allocation){
+      if(row.source==='walt'&&row.market==='international'&&row.manual_id!=null){
+        add(row.symbol||row.label,row.value_usd??(rate>0&&row.value_rub!=null?Number(row.value_rub)/rate:null));
+      }
+    }
+    for(const row of data.positions){
+      if(row.included&&['tokenized_stock','tokenized_etf'].includes(row.kind))add(row.symbol,row.value_usd);
+    }
+    const total=[...values.values()].reduce((sum,value)=>sum+value,0);
+    const legend=el('waltStocksLegend'),slices=[];
+    legend.replaceChildren();
+    let offset=0;
+    for(const [index,[label,value]] of [...values].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).entries()){
+      const color='hsl('+Math.round((index*137.508+200)%360)+' 75% 68%)';
+      const share=total>0?100*value/total:0;
+      if(share>0){slices.push(color+' '+offset+'% '+(offset+share)+'%');offset+=share;}
+      const item=txt('div','');item.className='capital-legend-item';
+      item.style.setProperty('--capital-accent',color);
+      const symbol=label.split(' · ')[0].trim().toUpperCase();
+      const target=waltStockTargets[symbol];
+      const actual=total>0?share.toLocaleString('ru-RU',{maximumFractionDigits:1})+'%':'—';
+      const plan=target==null?'':' · цель '+target.toLocaleString('ru-RU')+'%';
+      item.append(txt('span',label),txt('strong',usd(value)),txt('small',actual+plan));
+      legend.append(item);
+    }
+    if(!values.size)legend.append(txt('p','Оценки акций и фондов пока отсутствуют.'));
+    el('waltStocksTotal').textContent=usd(total);
+    el('waltStocksDonut').style.setProperty('--capital-slices',slices.length?'conic-gradient('+slices.join(',')+')':'var(--line)');
   }
   function renderWaltHoldings(){
     const host=el('waltQuotedPositions');
@@ -323,7 +502,7 @@
       group.style.setProperty('--capital-accent',color); group.open=opened.has(key);
       const total=rows.reduce((sum,row)=>sum+Number(row.value_native??row.value_usd??0),0);
       const summary=txt('summary','');summary.append(txt('strong',label),txt('span',usd(total)));
-      group.append(summary,...rows.map(capitalPosition));host.append(group);
+      group.append(summary,...rows.map(row=>capitalPosition(row)));host.append(group);
     }
     if(!host.childElementCount)host.append(txt('p','Позиции пока не внесены.'));
   }
@@ -345,7 +524,11 @@
     if(!data)return;
     const filter=el('assetsFilter').value,rate=data.fx.usd_rub?Number(data.fx.usd_rub):null;
     const broker=data.broker.total_rub,walt=data.walt.total_usd;
-    const totalRub=filter==='all'?data.combined.total_rub:filter==='tinvest'?broker:(walt!==null&&rate?Number(walt)*rate:null);
+    const exchangeRows=data.allocation.filter(row=>row.source===filter);
+    const exchangeTotal=exchangeRows.length&&exchangeRows.every(row=>row.value_rub!=null)
+      ?exchangeRows.reduce((total,row)=>total+Number(row.value_rub),0):null;
+    const totalRub=filter==='all'?data.combined.total_rub:filter==='tinvest'?broker:filter==='walt'
+      ?(walt!==null&&rate?Number(walt)*rate:null):exchangeTotal;
     const totalUsd=filter==='walt'?walt:(totalRub!==null&&rate?Number(totalRub)/rate:null);
     el('assetsTotalRub').textContent=totalRub===null?'Нет полной оценки':rub(Number(totalRub));
     el('assetsTotalUsd').textContent=usd(totalUsd);
@@ -354,6 +537,14 @@
       ?'Без заблокированных активов · '+rub(Number(data.combined.available_rub))+
         (data.combined.available_usd===null?'':' / '+usd(data.combined.available_usd)):'';
     el('assetsWarnings').replaceChildren(...data.warnings.map(x=>alertNode(x,'warning')));
+    const brokerComposition=el('capitalBrokerComposition');
+    const brokerParts=data.allocation.filter(row=>row.source==='tinvest');
+    const part=market=>brokerParts.filter(row=>row.market===market)
+      .reduce((sum,row)=>sum+Number(row.value_rub??0),0);
+    brokerComposition.textContent=(filter==='all'||filter==='tinvest')&&data.broker.total_rub!=null
+      ? 'Т-Инвестиции целиком · '+rub(Number(data.broker.total_rub))+' · российские бумаги '+rub(part('russia'))+
+        ' · золото '+rub(part('gold'))+' · свободные деньги '+rub(part('cash'))
+      : '';
     const brokerBox=el('assetsBroker');brokerBox.replaceChildren(txt('p','Известная сумма: '+rub(Number(data.broker.known_total_rub))));
     if(data.broker.manual_date)brokerBox.append(txt('strong','Ручная оценка · '+rub(Number(broker))+' · '+data.broker.manual_date));
     for(const [i,a] of data.broker.accounts.entries())brokerBox.append(txt('p','Счёт '+(i+1)+' · '+rub(Number(a.total_rub))+' · '+
@@ -363,19 +554,29 @@
       data.manual.filter(row=>row.source==='walt_crypto'||row.source==='walt_other').length;
     el('assetsWalt').replaceChildren(txt('p',data.walt.has_data?'Оценённая часть: '+usd(data.walt.known_total_usd):'Остатки ещё не внесены'),txt('p','Позиций: '+waltEntries+' · Без цены: '+data.walt.missing_prices.length));
     const liveStatus=[];
-    if(data.tinvest_configured)liveStatus.push('Т-Инвестиции · '+(data.broker.accounts.some(row=>row.source==='api')?'сумма из API':'последний сохранённый снимок'));
+    if(data.tinvest_configured)liveStatus.push('Т-Инвестиции · '+(data.broker.accounts.some(row=>row.source==='api')?'сумма из API · обновление раз в день':'последний сохранённый снимок'));
     if(data.walt.tracked)liveStatus.push('Walt · свежие котировки '+data.walt.fresh_quotes+' из '+data.walt.tracked);
-    if(liveStatus.length)liveStatus.push('Обновление раз в минуту на открытой странице');
+    for(const source of ['binance','bybit']){
+      const tracked=data.manual.filter(row=>row.source===source&&row.included&&row.quote_symbol);
+      if(tracked.length)liveStatus.push(capitalStyles[source][0]+' · свежие котировки '+
+        tracked.filter(row=>row.quote&&!row.quote.stale).length+' из '+tracked.length);
+    }
+    if(liveStatus.length)liveStatus.push('Рыночные котировки обновляются раз в минуту на открытой странице');
     el('assetsLiveStatus').textContent=liveStatus.join(' · ');
     renderCapital(filter,totalRub);
     renderBalanceReview();
     renderWaltCash();
     renderWaltHoldings();
+    renderWaltCryptoAllocation();
+    renderWaltStockAllocation();
     renderManual();
     const bybit=data.bybit;
+    const manualBybit=data.manual.filter(row=>row.source==='bybit'&&row.included&&row.quote_symbol);
+    el('assetsBybitRefresh').hidden=!data.bybit_configured||manualBybit.length>0;
     el('assetsBybitStatus').textContent=bybit
       ?'Снимок Bybit · '+usd(bybit.total_usd)+' · '+new Date(bybit.captured_at).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})+' МСК'
-      :data.bybit_configured?'Ключ настроен. Обнови Bybit, чтобы получить баланс.':'До первого обновления используется ручная оценка. Для подключения добавь ключ Bybit в локальный .env.';
+      :manualBybit.length?'Ручные позиции · '+manualBybit.length+' · котировки CoinGecko':
+      'Ручная оценка. Для детализации добавь монеты с количеством в «Ручных оценках».';
     const bybitNames={FundingAccount:'Финансирование',UnifiedTradingAccount:'Единый торговый аккаунт',Earn:'Earn',TradingBot:'Торговые боты'};
     if(bybit?.accounts.length)table('assetsBybitAccounts',['Раздел','Стоимость'],bybit.accounts.map(row=>[bybitNames[row.name]??row.name,usd(row.value_usd)]));
     else el('assetsBybitAccounts').replaceChildren();
@@ -392,7 +593,7 @@
   }
   async function refresh(){const request=++loading;try{const result=await getJson('/api/assets/overview');if(request!==loading)return;data=result;render();
       try{const history=await getJson('/api/assets/history');if(request!==loading)return;table('assetsHistory',['Сохранено','Walt, USD','Общий портфель, ₽'],history.map(r=>[new Date(r.captured_at).toLocaleString('ru-RU'),r.walt.total_usd===null?'Неполная оценка':usd(r.walt.total_usd),r.combined.total_rub===null?'Неполная оценка':rub(Number(r.combined.total_rub))]))}catch{el('assetsHistory').replaceChildren(txt('p','История временно недоступна. Текущие данные сохранены.'))}
-    }catch(e){feedback(state.page==='walt'?'waltFeedback':'assetsFeedback','Не удалось обновить данные: '+errorText(e),true)}}
+    }catch(e){feedback(state.page==='walt'?'waltFeedback':'assetsFeedback','Не удалось обновить данные: '+errorText(e),true);return false}}
   form.onsubmit=async e=>{e.preventDefault();const before=snapshot(),record=selected;const button=el('waltSave');button.disabled=true;
     try{const payload={symbol:el('waltSymbol').value,name:el('waltName').value,kind:el('waltKind').value,quantity:decimal('waltQuantity'),unit_price_usd:optional('waltPrice'),cost_usd:optional('waltCost'),valued_on:el('waltDate').value,notes:el('waltNotes').value};if(record)payload.revision=record.revision;
       const result=await mutate(record?'/walt/'+record.id:'/walt',record?'PUT':'POST',payload);selected=result;
@@ -401,9 +602,10 @@
     }catch(error){feedback('waltFeedback',errorText(error),true)}finally{button.disabled=false}};
   el('waltReset').onclick=()=>{if(!el('waltSave').disabled&&canReplace())reset()};
   manualSource.onchange=()=>{el('assetsManualAnchor').value='';el('assetsManualQuantity').value='';updateManualControls('')};
+  manualCurrency.onchange=()=>updateManualControls();
   manualMode.onchange=()=>updateManualControls();
   manualSaved=manualSnapshot();
-  el('assetsAdd').onclick=()=>{el('assetsManualPanel').open=true;el('assetsManualDetails').open=true;el('assetsManualName').focus()};
+  el('assetsAdd').onclick=()=>{if(!assetsDetailsDialog.open)assetsDetailsDialog.showModal();el('assetsManualPanel').open=true;el('assetsManualDetails').open=true;el('assetsManualName').focus()};
   el('assetsBybitRefresh').onclick=async e=>{
     const button=e.currentTarget;button.disabled=true;
     try{
@@ -420,7 +622,7 @@
       pnl_amount:manualMode.value==='amount'?optional('assetsManualPnl'):null,
       pnl_pct:manualMode.value==='pct'?optional('assetsManualPnl'):null,
       quote_symbol:manualSymbol.value||null,
-      anchor_price_usd:manualSymbol.value?optional('assetsManualAnchor'):null,
+      anchor_price_usd:manualSymbol.value&&manualCurrency.value!=='RUB'?optional('assetsManualAnchor'):null,
       quantity:manualSymbol.value?optional('assetsManualQuantity'):null};
     if(record)payload.revision=record.revision;
     try{
@@ -443,14 +645,50 @@
     catch(error){feedback('assetsMonthlyFeedback',errorText(error),true)}
     finally{button.disabled=false}
   };
+  function renderWaltPurchaseQuote(){
+    const symbol=el('waltPurchaseSymbol').value;
+    const quote=data?.walt.market_quotes?.[symbol];
+    const label=el('waltPurchaseQuote');
+    if(!quote){label.textContent='Котировка пока недоступна.';return;}
+    const at=new Date(quote.as_of);
+    const price=Number(quote.price_usd).toLocaleString('ru-RU',{style:'currency',currency:'USD',maximumFractionDigits:8});
+    const time=at.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'});
+    label.textContent='1 '+symbol+' · '+price+' · '+time+' МСК'+(Date.now()-at>600000?' · последняя сохранённая цена':'');
+  }
+  el('waltPurchaseSymbol').onchange=renderWaltPurchaseQuote;
+  const purchaseForm=el('waltPurchaseForm');
+  let purchaseRequest=null;
+  purchaseForm.onsubmit=async event=>{
+    event.preventDefault();
+    const button=purchaseForm.querySelector('button');
+    if(button.disabled)return;
+    const symbol=el('waltPurchaseSymbol').value;
+    const fields={kind:'purchase',amount_usdt:decimal('waltPurchaseAmount'),occurred_on:today()};
+    const key=JSON.stringify([symbol,fields]);
+    if(purchaseRequest?.key!==key)purchaseRequest={key,id:crypto.randomUUID()};
+    button.disabled=true;
+    try{
+      await mutate('/walt/purchases?symbol='+encodeURIComponent(symbol),'POST',{...fields,request_id:purchaseRequest.id});
+      purchaseRequest=null;el('waltPurchaseAmount').value='';
+      await refresh();
+      feedback('waltPurchaseFeedback','Покупка '+symbol+' записана. Остаток USDT и позиция обновлены.');
+    }catch(error){feedback('waltPurchaseFeedback',errorText(error),true)}
+    finally{button.disabled=false}
+  };
   const cashForm=el('waltCashForm');
   function cashHelp(){
     const kind=el('waltCashKind').value;
-    el('waltCashHelp').textContent=el('waltCashReflected').checked
+    const reflected=el('waltCashReflected');
+    reflected.disabled=kind==='balance';
+    if(reflected.disabled)reflected.checked=false;
+    el('waltCashHelp').textContent=kind==='balance'
+      ?'Введи весь свободный остаток на эту дату. Он заменит расчётный остаток на момент записи; в пополнения сумма не попадёт.'
+      :reflected.checked
       ?'Движение сохранится в истории. Стоимость портфеля останется прежней.'
-      :kind==='deposit'?'Введи зачисленную сумму. Если деньги пришли с другой площадки в хабе, обнови баланс отправителя.'
+      :kind==='deposit'?'Введи зачисленную сумму USDT. Она войдёт в стоимость Walt и общий портфель. При переводе между площадками обнови и баланс отправителя.'
       :kind==='withdrawal'?'Сумма вычитается из свободного остатка по журналу.'
-      :'Запись меняет свободные USDT. Отдельно обнови количество и себестоимость позиции.';
+      :kind==='purchase'?'Введи списанную сумму с комиссией, если её удержали в USDT. Она вычтется из остатка. Затем обнови количество и себестоимость актива.'
+      :'Сумма прибавится к свободным USDT. Отдельно обнови количество и себестоимость позиции.';
   }
   el('waltCashKind').onchange=el('waltCashReflected').onchange=cashHelp;
   cashHelp();
@@ -466,33 +704,69 @@
     try{
       await mutate('/walt/movements','POST',{...fields,request_id:cashRequest.id});
       cashRequest=null;cashForm.reset();el('waltCashDate').value=today();cashHelp();
-      await refresh();feedback('waltCashFeedback','Движение сохранено. Остаток пересчитан.');
+      await refresh();
+      const message=fields.kind==='deposit'&&!fields.reflected
+        ?'Пополнение сохранено в Walt и учтено в общей оценке.'
+        :'Движение сохранено. Остаток пересчитан.';
+      feedback('waltCashFeedback',message);
     }catch(error){feedback('waltCashFeedback',errorText(error),true)}
     finally{button.disabled=false}
   };
   el('assetsFxReset').onclick=()=>{if(data){el('assetsFxRate').value=data.fx.usd_rub||'';el('assetsFxDate').value=data.fx.as_of||today();fxRevision=data.fx.revision;savedFx=fxSnapshot()}};
   const active=()=>['assets','walt'].includes(state.page)&&!document.hidden;
-  async function refreshLive(){
-    if(liveBusy||!active())return;
+  const pendingRefreshes=new Map();
+  async function manualRefresh(){
+    const button=el(state.page==='walt'?'waltRefresh':'assetsRefresh');
+    const target=state.page==='walt'?'waltFeedback':'assetsFeedback';
+    button.disabled=true;
+    const label=button.textContent;
+    button.textContent='Обновляем…';
+    feedback(target,'Запрашиваем свежие данные…');
+    if(liveBusy){pendingRefreshes.set(target,{button,target,label});return;}
+    await refreshLive(true,{button,target,label});
+  }
+  async function refreshLive(manual=false, feedbackTarget=null){
+    if(liveBusy||(!manual&&!active()))return;
     liveBusy=true;
     try{
       if(!data)await refresh();
-      if(!data)return;
+      if(!data)throw Error('Не удалось загрузить данные портфеля.');
       const requests=[];
-      if(data.tinvest_configured)requests.push(mutate('/tinvest/refresh','POST',{}));
-      if(data.walt.tracked)requests.push(mutate('/walt/quotes/refresh','POST',{}));
+      if(feedbackTarget?.target==='assetsFeedback'&&data.tinvest_configured)requests.push(mutate('/tinvest/refresh?force=true','POST',{}));
+      if(manual||state.page==='walt'||data.manual.some(row=>row.included&&row.quote_symbol))requests.push(mutate('/quotes/refresh'+(manual?'?force=true':''),'POST',{}));
       const results=await Promise.allSettled(requests);
-      await refresh();
-      const message=results.filter(item=>item.status==='rejected').map(item=>errorText(item.reason)).join(' ');
-      if(active()){
+      const refreshed=await refresh();
+      const messages=results.filter(item=>item.status==='rejected').map(item=>errorText(item.reason));
+      const quotes=results.find(item=>item.status==='fulfilled'&&item.value.requested_quotes!=null)?.value;
+      if(quotes&&quotes.received_quotes<quotes.requested_quotes){
+        messages.push('CoinGecko вернул '+quotes.received_quotes+' из '+quotes.requested_quotes+' котировок.');
+      }
+      if(refreshed===false)messages.push('Новые данные не удалось показать.');
+      const message=messages.join(' ');
+      if(feedbackTarget){
+        feedback(feedbackTarget.target,message||'Обзор обновлён.',Boolean(message));
+      }else if(active()){
         const target=state.page==='walt'?'waltFeedback':'assetsFeedback';
         const container=el(target);
         if(message){feedback(target,message,true);container.dataset.liveError='true'}
         else if(container.dataset.liveError==='true'){container.replaceChildren();delete container.dataset.liveError}
       }
-    }finally{liveBusy=false}
+    } catch(error) {
+      if(feedbackTarget)feedback(feedbackTarget.target,errorText(error),true);
+    } finally {
+      liveBusy=false;
+      if(feedbackTarget){
+        feedbackTarget.button.disabled=false;
+        feedbackTarget.button.textContent=feedbackTarget.label;
+      }
+      if(pendingRefreshes.size){
+        const [key,queued]=pendingRefreshes.entries().next().value;
+        pendingRefreshes.delete(key);
+        void refreshLive(true,queued);
+      }
+    }
   }
-  el('assetsFilter').onchange=render;el('assetsRefresh').onclick=el('waltRefresh').onclick=refreshLive;
+  el('assetsFilter').onchange=render;el('assetsRefresh').onclick=el('waltRefresh').onclick=manualRefresh;
   function setCapitalMode(mode){
     capitalMode=mode;
     el('capitalByMarkets').setAttribute('aria-pressed',String(mode==='markets'));
@@ -501,7 +775,7 @@
   }
   el('capitalByMarkets').onclick=()=>setCapitalMode('markets');
   el('capitalByPlatforms').onclick=()=>setCapitalMode('platforms');
-  el('assetsOpenWalt').onclick=()=>showPage('walt');el('waltOverview').onclick=()=>showPage('assets');el('assetsBrokerLink').onclick=()=>showPage('overview');
+  el('assetsOpenWalt').onclick=()=>showPage('walt');el('waltOverview').onclick=()=>showPage('assets');el('assetsBrokerLink').onclick=()=>{assetsDetailsDialog.close();showPage('overview')};
   document.addEventListener('workspacechange',()=>{
     if(active()){
       el('pageDesc').textContent=state.page==='assets'?'Инвестиционные счета, кошельки и заблокированные активы':'Рыночные позиции, пополнения и свободные USDT';

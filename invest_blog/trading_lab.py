@@ -267,6 +267,7 @@ class TradingLab:
             return 'Позиция уже открыта; наращивание в первой версии выключено.'
         tick, tick_value = D(c['tick']), D(c['tick_value'])
         stop_ticks = max(2, int((D(features['atr'])*2/tick).to_integral_value(rounding=ROUND_CEILING)))
+        target_ticks = (3 * stop_ticks + 1) // 2
         fee = D(risk['commission'])
         loss_one = stop_ticks*tick_value+2*fee+2*risk['slippage_ticks']*tick_value
         held_risk=sum((max(D(0),(D(p['last_price'])-D(p['stop']))/D(p['tick'])*D(p['tick_value'])*(1 if p['side']=='long' else -1))*p['contracts']
@@ -282,7 +283,7 @@ class TradingLab:
         fill = self._fill(s, direction, risk)
         if fill <= 0:
             return 'Некорректная цена исполнения после проскальзывания.'
-        if fill-direction*stop_ticks*tick <= 0 or fill+direction*stop_ticks*2*tick <= 0:
+        if fill-direction*stop_ticks*tick <= 0 or fill+direction*target_ticks*tick <= 0:
             return 'Защитные уровни выходят за допустимую положительную цену.'
         if state.get('strategy_version')==VERSION:state.setdefault('reentry_required',{}).pop(uid,None)
         paid = fee*size
@@ -291,7 +292,7 @@ class TradingLab:
         state['positions'][uid] = {'uid': uid, 'ticker': c['ticker'], 'side': side, 'contracts': size,
             'entry_margin':str(margin_one*size),'entry_fee':cash(paid),
             'entry': str(fill), 'last_price': s['price'], 'accrued_pnl': str((D(s['price'])-fill)/tick*tick_value*direction*size), 'reserved_margin': str(margin_one*size),
-            'stop': str(fill-direction*stop_ticks*tick), 'target': str(fill+direction*stop_ticks*2*tick),
+            'stop': str(fill-direction*stop_ticks*tick), 'target': str(fill+direction*target_ticks*tick),
             'opened_at': clock.isoformat(), 'quoted_at': s['quoted_at'], 'tick': c['tick'], 'tick_value': c['tick_value']}
         self._trade(db, state, uid, 'open_'+side, {'ticker': c['ticker'], 'side': side, 'contracts': size,
                     'price': str(fill), 'fee': cash(paid), 'stop_ticks': stop_ticks,
@@ -309,7 +310,7 @@ class TradingLab:
             db.execute('INSERT OR REPLACE INTO lab_lock VALUES(1,?,?)', (owner, (clock+timedelta(minutes=30)).isoformat()))
         return owner
 
-    def cycle(self, market, clock=None, ai=None, decisions=True):
+    def cycle(self, market, clock=None, ai=None, decisions=True, priority=()):
         supplied_clock = clock
         clock = clock or utcnow()
         if clock.tzinfo is None:
@@ -339,8 +340,11 @@ class TradingLab:
                         state['watchlist'][uid] = s['contract']
                     state['marks'][uid] = {'price': s['price'], 'quoted_at': s['quoted_at'], 'tradeable': s['tradeable']}
                 self._save(db, state)
-            for uid, s in snapshots.items():
+            rank = {uid: index for index, uid in enumerate(priority)}
+            ordered = sorted(snapshots, key=lambda uid: rank.get(uid, len(rank))) if rank else snapshots
+            for uid in ordered:
                 if not decisions:continue
+                s = snapshots[uid]
                 if uid in closed:
                     continue
                 try:

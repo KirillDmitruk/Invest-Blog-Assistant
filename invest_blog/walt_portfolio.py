@@ -6,10 +6,11 @@ from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 import json
 from pathlib import Path
+import re
 import sqlite3
 from zoneinfo import ZoneInfo
 
-from .capital_live import PRICE_FRESHNESS, REFERENCE_SYMBOLS, gold_position_rub, is_gold_etf
+from .capital_live import PRICE_FRESHNESS, REFERENCE_SYMBOLS, WALT_PURCHASE_SYMBOLS, XSTOCK_IDS, gold_position_rub, is_gold_etf
 from .capital_review import MARKETS, manual_market, market_symbol, review_balance
 from . import monthly_reports
 
@@ -20,7 +21,7 @@ KINDS = {'crypto': 'Криптовалюта', 'stablecoin': 'Стейблкои
 MANUAL_SOURCES = {
     'sber': 'Сбер', 'tinvest': 'Т-Инвестиции · ручная оценка',
     'walt_crypto': 'Walt · криптовалюта', 'walt_other': 'Walt · акции и фонды',
-    'bybit': 'Bybit', 'cifra': 'Cifra', 'cash': 'Наличные', 'other': 'Другая площадка',
+    'binance': 'Binance', 'bybit': 'Bybit', 'cifra': 'Cifra', 'cash': 'Наличные', 'other': 'Другая площадка',
 }
 WALT_TOTALS = {'walt_crypto', 'walt_other'}
 MANUAL_FIELDS = ('source', 'name', 'currency', 'value', 'valued_on',
@@ -100,6 +101,9 @@ class WaltPortfolio:
             for column in ('quote_symbol', 'anchor_price_usd', 'quantity'):
                 if column not in manual_columns:
                     db.execute(f'ALTER TABLE manual_valuations ADD COLUMN {column} TEXT')
+            columns = {row['name'] for row in db.execute('PRAGMA table_info(walt_cash_movements)')}
+            if 'purchase_symbol' not in columns:
+                db.execute('ALTER TABLE walt_cash_movements ADD COLUMN purchase_symbol TEXT')
             monthly_reports.prepare(db)
 
     @contextmanager
@@ -209,8 +213,15 @@ class WaltPortfolio:
         with self.connect() as db:
             db.executemany('''INSERT INTO live_broker_valuation VALUES (?,?,?)
                 ON CONFLICT(account_id) DO UPDATE SET captured_at=excluded.captured_at,payload=excluded.payload
-                WHERE excluded.captured_at > live_broker_valuation.captured_at''',
+                WHERE julianday(excluded.captured_at) > julianday(live_broker_valuation.captured_at)''',
                 [(row['account_id'], row['captured_at'], json.dumps(row)) for row in accounts])
+
+    def has_live_broker_on(self, account_ids, day, timezone):
+        with self.connect() as db:
+            rows = {r['account_id']: r['captured_at'] for r in db.execute(
+                'SELECT account_id, captured_at FROM live_broker_valuation')}
+        return all(account in rows and datetime.fromisoformat(rows[account]).astimezone(timezone).date() == day
+                   for account in account_ids)
 
     def walt_quote_symbols(self):
         with self.connect() as db:
@@ -225,7 +236,10 @@ class WaltPortfolio:
                 WHERE excluded.as_of >= walt_market_quotes.as_of''',
                 [(symbol, quote['price_usd'], quote['as_of']) for symbol, quote in quotes.items()])
 
-    def add_walt_cash_movement(self, fields, account_ids=()):
+    def add_walt_cash_movement(self, fields, account_ids=(), quote=None):
+        if fields['kind'] == 'balance' and fields['reflected']:
+            raise Conflict('Запись остатка должна обновлять свободные USDT.')
+        symbol = fields.get('purchase_symbol')
         cents = int(fields['amount_usdt'] * 100)
         request_id = str(fields['request_id'])
         values = (fields['kind'], cents, fields['occurred_on'].isoformat(), fields['note'], int(fields['reflected']))
@@ -234,18 +248,75 @@ class WaltPortfolio:
             existing = db.execute('SELECT * FROM walt_cash_movements WHERE request_id=?', (request_id,)).fetchone()
             if existing:
                 before = tuple(existing[key] for key in ('kind','cents','occurred_on','note','reflected'))
-                if existing['voided'] or before != values:
+                if existing['voided'] or before != values or existing['purchase_symbol'] != symbol:
                     raise Conflict('Эта запись уже обработана. Обнови форму.')
                 return existing['id']
             result = db.execute('''INSERT INTO walt_cash_movements
-                (request_id,kind,cents,occurred_on,note,reflected) VALUES (?,?,?,?,?,?)''', (request_id, *values))
+                (request_id,kind,cents,occurred_on,note,reflected,purchase_symbol) VALUES (?,?,?,?,?,?,?)''',
+                (request_id, *values, symbol))
             self._walt_cash(db)
+            if symbol:
+                self._apply_asset_purchase(db, symbol, fields['amount_usdt'], fields['occurred_on'], quote)
             self._capture(db, 'walt_cash_recorded', account_ids)
             return result.lastrowid
+
+    def _apply_asset_purchase(self, db, symbol, spent, day, quote):
+        cached = db.execute('SELECT * FROM walt_market_quotes WHERE symbol=?', (symbol,)).fetchone()
+        quote = quote or cached
+        if not quote or abs(now() - datetime.fromisoformat(quote['as_of'])) > PRICE_FRESHNESS:
+            raise Conflict('Свежая котировка недоступна. Покупка не записана.')
+        db.execute("""INSERT INTO walt_market_quotes (symbol,price_usd,as_of) VALUES (?,?,?)
+                      ON CONFLICT(symbol) DO UPDATE SET price_usd=excluded.price_usd, as_of=excluded.as_of
+                      WHERE excluded.as_of >= walt_market_quotes.as_of""",
+                   (symbol, quote['price_usd'], quote['as_of']))
+        price = Decimal(quote['price_usd'])
+        added = spent / price
+        source = 'walt_other' if symbol in XSTOCK_IDS else 'walt_crypto'
+        position = db.execute('SELECT * FROM walt_positions WHERE lower(symbol)=lower(?) AND deleted=0',
+                              (symbol,)).fetchone()
+        rows = db.execute("""SELECT * FROM manual_valuations WHERE source=?
+                             AND (quote_symbol=? OR lower(name)=lower(?))""", (source, symbol, symbol)).fetchall()
+        if len(rows) + bool(position) > 1:
+            raise Conflict('У этого актива несколько записей Walt. Объедини их перед покупкой.')
+        if position:
+            cost = Decimal(position['cost_usd']) + spent if position['cost_usd'] else None
+            db.execute("""UPDATE walt_positions SET quantity=?, unit_price_usd=?, cost_usd=?,
+                          valued_on=?, updated_at=?, revision=revision+1 WHERE id=?""",
+                       (str(Decimal(position['quantity']) + added), str(price), str(cost) if cost is not None else None,
+                        day.isoformat(), now().isoformat(), position['id']))
+        elif rows:
+            row = rows[0]
+            if row['currency'] != 'USD' or row['locked']:
+                raise Conflict('Для покупки нужна незаблокированная позиция с оценкой в USD.')
+            original = Decimal(row['value'])
+            if row['quantity']:
+                quantity = Decimal(row['quantity'])
+            elif row['anchor_price_usd']:
+                quantity = original / Decimal(row['anchor_price_usd'])
+            elif original == 0:
+                quantity = Decimal(0)
+            else:
+                raise Conflict('У существующей позиции нет количества или цены для оценки.')
+            value = (quantity + added) * price
+            cost = cost_basis(row, original)
+            pnl = value - cost - spent if cost is not None else None
+            db.execute("""UPDATE manual_valuations SET value=?, valued_on=?, pnl_amount=?, pnl_pct=NULL,
+                          quote_symbol=?, anchor_price_usd=?, quantity=?, revision=revision+1 WHERE id=?""",
+                       (str(value), day.isoformat(), str(pnl) if pnl is not None else None,
+                        symbol, str(price), str(quantity + added), row['id']))
+        else:
+            db.execute("""INSERT INTO manual_valuations
+                          (source,name,currency,value,valued_on,locked,quote_symbol,anchor_price_usd,quantity,pnl_amount)
+                          VALUES (?,?,'USD',?,?,0,?,?,?,'0')""",
+                       (source, symbol, str(spent), day.isoformat(), symbol, str(price), str(added)))
 
     def undo_walt_cash_movement(self, movement_id, account_ids=()):
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
+            purchase = db.execute('SELECT purchase_symbol FROM walt_cash_movements WHERE id=? AND voided=0',
+                                  (movement_id,)).fetchone()
+            if purchase and purchase['purchase_symbol']:
+                raise Conflict('Покупка изменила и остаток, и позицию. Исправь обе записи в портфеле.')
             result = db.execute('UPDATE walt_cash_movements SET voided=1 WHERE id=? AND voided=0', (movement_id,))
             if not result.rowcount:
                 return
@@ -260,8 +331,10 @@ class WaltPortfolio:
         recent = []
         for i, row in enumerate(rows):
             kind = row['kind']
-            delta = WALT_CASH_SIGNS[kind] * row['cents'] if not row['reflected'] else 0
-            balance += delta
+            if kind == 'balance':
+                balance = row['cents']
+            elif not row['reflected']:
+                balance += WALT_CASH_SIGNS[kind] * row['cents']
             if balance < 0:
                 raise Conflict('На эту дату свободного остатка из журнала недостаточно.')
             if kind == 'deposit':
@@ -270,7 +343,7 @@ class WaltPortfolio:
                 withdrawals += row['cents']
             if i >= len(rows) - 30:
                 recent.append({'id': row['id'], 'kind': kind, 'amount_usdt': amount(Decimal(row['cents'])/100),
-                               'occurred_on': row['occurred_on'], 'note': row['note'], 'reflected': bool(row['reflected'])})
+                               'occurred_on': row['occurred_on'], 'note': row['note'], 'purchase_symbol': row['purchase_symbol'], 'reflected': bool(row['reflected'])})
         return {'has_records': bool(rows), 'balance_usdt': amount(Decimal(balance)/100),
                 'deposits_usdt': amount(Decimal(deposits)/100), 'withdrawals_usdt': amount(Decimal(withdrawals)/100),
                 'movements': recent[::-1], 'last_on': rows[-1]['occurred_on'] if rows else None}
@@ -318,7 +391,8 @@ class WaltPortfolio:
                 manual_assets[group].add(symbol)
             else:
                 aggregate_groups.add(group)
-        bybit_row = db.execute('SELECT * FROM bybit_valuation WHERE id=1').fetchone()
+        bybit_detailed = any(row['source'] == 'bybit' and row['quote_symbol'] for row in manual)
+        bybit_row = None if bybit_detailed else db.execute('SELECT * FROM bybit_valuation WHERE id=1').fetchone()
         bybit = {'captured_at': bybit_row['captured_at'],
                  'total_usd': amount(Decimal(bybit_row['total_usd'])),
                  'accounts': json.loads(bybit_row['accounts_json'])} if bybit_row else None
@@ -332,6 +406,11 @@ class WaltPortfolio:
             value = Decimal(p['quantity']) * Decimal(p['unit_price_usd']) if p['unit_price_usd'] is not None else None
             p['value_usd'] = amount(value)
             p['price_source'] = 'manual_walt'
+            quote = quotes.get(p['symbol'].upper()) if p['kind'] in ('crypto', 'tokenized_stock', 'tokenized_etf') else None
+            if quote and datetime.fromisoformat(quote['as_of']).astimezone(current.tzinfo).date().isoformat() >= p['valued_on']:
+                value = Decimal(p['quantity']) * Decimal(quote['price_usd'])
+                p['value_usd'] = amount(value)
+                p['price_source'] = 'market_quote'
             group = 'walt_crypto' if p['kind'] in ('crypto', 'stablecoin') else 'walt_other'
             p['included'] = group not in aggregate_groups and p['symbol'].strip().upper() not in manual_assets[group]
             if not p['included']:
@@ -396,9 +475,10 @@ class WaltPortfolio:
         locked = {'RUB': Decimal(0), 'USD': Decimal(0)}
         for row in manual:
             source = row['source']
-            value = valuation_with_quote(row, quotes.get(row['quote_symbol']), current)
-            row['included'] = ((source != 'tinvest' or use_broker_manual)
-                               and (source != 'bybit' or bybit is None))
+            value = valuation_with_quote(row, quotes.get(row['quote_symbol']), current, rate)
+            row['included'] = source != 'tinvest' or use_broker_manual
+            if source == 'bybit':
+                row['included'] = bool(row['quote_symbol']) if bybit_detailed else bybit is None
             row['source_label'] = MANUAL_SOURCES[source]
             if not row['included']:
                 continue
@@ -408,9 +488,12 @@ class WaltPortfolio:
                                'market': manual_market(row),
                                'symbol': market_symbol(row),
                                'manual_id': row['id'], 'currency': row['currency'],
+                               'quantity': row['quantity'],
                                'value_native': amount(value), 'pnl_amount': row['display_pnl_amount'],
                                'pnl_pct': row['display_pnl_pct'], 'quote': row['quote'],
                                'average_cost_usd': row['average_cost_usd'],
+                               'average_cost_rub': row['average_cost_rub'],
+                               'change_from_snapshot_pct': row['change_from_snapshot_pct'],
                                'value_rub': amount(rubles),
                                'value_usd': amount(value) if row['currency'] == 'USD' else None})
             if source in WALT_TOTALS:
@@ -455,8 +538,6 @@ class WaltPortfolio:
             warnings.append('Нет снимков части настроенных счетов Т-Инвестиций.')
         if not rate:
             warnings.append('Укажи курс USD/RUB для общей оценки.')
-        if cash_usdt or any(r['currency'] == 'USDT' and r['included'] for r in manual):
-            warnings.append('Для общей оценки 1 USDT принят примерно равным 1 USD.')
         if any(not p['included'] for p in positions):
             warnings.append('В Walt есть пересечения ручных записей. Для этих остатков в общей сумме учтена одна оценка.')
         broker_days = set() if use_broker_manual else {r['day'] for r in broker}
@@ -477,9 +558,11 @@ class WaltPortfolio:
                            'missing_accounts': missing_accounts},
                 'walt': {'has_data': walt_has_data, 'total_usd': amount(walt_total), 'known_total_usd': amount(walt_known),
                          'cash': walt_cash,
+                         'market_quotes': {symbol: quotes[symbol] for symbol in WALT_PURCHASE_SYMBOLS if symbol in quotes},
                          'missing_prices': missing,
-                         'tracked': sum(bool(row['quote_symbol']) for row in manual),
-                         'fresh_quotes': sum(bool(row['quote'] and not row['quote']['stale']) for row in manual)},
+                         'tracked': sum(bool(row['quote_symbol']) for row in manual if row['source'] in WALT_TOTALS),
+                         'fresh_quotes': sum(bool(row['quote'] and not row['quote']['stale'])
+                                             for row in manual if row['source'] in WALT_TOTALS)},
                 'combined': {'complete': combined is not None, 'total_rub': amount(combined),
                              'total_usd': amount(combined / rate) if combined is not None and rate else None,
                              'locked_rub': amount(locked_rub), 'available_rub': amount(available),
@@ -515,6 +598,57 @@ class WaltPortfolio:
             return [{'id': r['id'], 'captured_at': r['captured_at'], 'event': r['event'],
                      **{k: json.loads(r['payload'])[k] for k in ('walt', 'combined')}} for r in rows]
 
+    def xstock_positions(self):
+        with self.connect() as db:
+            holdings = db.execute("""SELECT symbol, name FROM walt_positions
+                WHERE deleted=0 AND CAST(quantity AS REAL)>0 AND kind IN ('tokenized_stock','tokenized_etf')
+                UNION ALL
+                SELECT COALESCE(quote_symbol,name) AS symbol, name FROM manual_valuations
+                WHERE source='walt_other' AND CAST(value AS REAL)>0""").fetchall()
+        positions = {}
+        for row in holdings:
+            symbol = row['symbol'].partition(' · ')[0].strip().upper()
+            if re.fullmatch(r'[A-Z][A-Z0-9]{0,9}X', symbol):
+                positions[symbol[:-1] + 'x'] = row['name']
+        return tuple(sorted(positions.items()))
+
+    def analytics(self, account_ids, today):
+        first, last = today.replace(month=1, day=1), today.replace(month=12, day=31)
+        summary = self.summary(account_ids)
+        weights, _, _ = monthly_reports.portfolio_weights(summary)
+        with self.connect() as db:
+            config = monthly_reports.preferences(db)
+            daily_rows = db.execute('''SELECT day,capital_rub FROM full_portfolio_days
+                WHERE day BETWEEN ? AND ?''', (first.isoformat(), today.isoformat())).fetchall()
+            rows = db.execute('''SELECT captured_at, payload FROM asset_valuation_history
+                WHERE captured_at >= ? AND captured_at < ? ORDER BY captured_at, id''',
+                (first.isoformat(), first.replace(year=first.year + 1).isoformat())).fetchall()
+            monthly_rows = db.execute('''SELECT payload FROM full_portfolio_months
+                WHERE month BETWEEN ? AND ? ORDER BY month''',
+                (first.isoformat()[:7], today.isoformat()[:7])).fetchall()
+        history = {}
+        for row in rows:
+            stamp = datetime.fromisoformat(row['captured_at'])
+            day = stamp.astimezone(ZoneInfo('Europe/Moscow')).date()
+            combined = json.loads(row['payload'])['combined']
+            if first <= day <= today and combined['complete'] and combined['total_rub'] is not None:
+                history[day.isoformat()] = combined['total_rub']
+        for row in monthly_rows:
+            point = json.loads(row['payload'])
+            history.setdefault(point['as_of'], point['capital_rub'])
+        history.update({row['day']: row['capital_rub'] for row in daily_rows})
+        baseline = config['baseline_period']
+        baseline = {'day': baseline + '-01', 'total': config['baseline_rub']} if (
+            baseline and baseline.startswith(f'{today.year}-') and baseline <= today.isoformat()[:7]
+            and config['baseline_rub'] is not None) else None
+        return {
+            'from': first.isoformat(), 'to': last.isoformat(), 'as_of': today.isoformat(),
+            'total_rub': summary['combined']['total_rub'], 'broker_rub': summary['broker']['total_rub'],
+            'composition': {key: str(weights[key]) for key in monthly_reports.CLASSES},
+            'history': [{'day': day, 'total': value} for day, value in sorted(history.items())],
+            'baseline': baseline, 'warnings': summary['warnings'],
+        }
+
 
 def cost_basis(row, value):
     if row['pnl_amount'] is not None:
@@ -527,22 +661,31 @@ def cost_basis(row, value):
     return None
 
 
-def valuation_with_quote(row, quote, current):
+def valuation_with_quote(row, quote, current, rate=None):
     original = Decimal(row['value'])
     cost = cost_basis(row, original)
     value = original
     quantity = Decimal(row['quantity']) if row['quantity'] else None
-    if quantity is None and row['anchor_price_usd'] and original:
+    rubles = row['currency'] == 'RUB'
+    if quantity is None and row['anchor_price_usd'] and original and not rubles:
         quantity = original / Decimal(row['anchor_price_usd'])
     as_of = datetime.fromisoformat(quote['as_of']) if quote else None
     row['quote'] = None
-    if quantity and as_of and as_of.astimezone(current.tzinfo).date().isoformat() >= row['valued_on']:
-        value = quantity * Decimal(quote['price_usd'])
+    if quantity and as_of and (rate or not rubles) and as_of.astimezone(current.tzinfo).date().isoformat() >= row['valued_on']:
+        price = Decimal(quote['price_usd']) * (rate if rubles else 1)
+        value = quantity * price
         row['quote'] = {**quote, 'stale': current - as_of > PRICE_FRESHNESS}
+        if rubles:
+            row['quote']['price_rub'] = str(price)
     row['estimated_cost'] = amount(cost)
-    row['average_cost_usd'] = (
+    average_cost = (
         format((cost / quantity).quantize(Decimal('.000001'), rounding=ROUND_HALF_UP), 'f')
         if cost is not None and quantity else None
+    )
+    row['average_cost_usd'] = None if rubles else average_cost
+    row['average_cost_rub'] = average_cost if rubles else None
+    row['change_from_snapshot_pct'] = (
+        amount((value - original) / original * 100) if row['quote'] and original else None
     )
     row['display_value'] = amount(value)
     row['display_pnl_amount'] = amount(value - cost) if cost is not None else None

@@ -29,6 +29,25 @@ def test_initial_10000_and_no_forced_entry_without_ai_approval():
     assert e.state['cash']=='10000' and not e.state['positions']
     e.cycle(None,Market(),NOW+900);assert not e.state['positions']
 
+def test_ranked_candidate_gets_the_last_virtual_slot():
+    packet = report()
+    first = packet['rows'][0]
+    first['scenario'] = {'relative_volume': 3}
+    second = {**first, 'market_id': 2, 'symbol': 'ETH',
+              'scenario': {'aligned': True, 'relative_volume': 2}}
+    packet['rows'].append(second)
+
+    class RankedMarket(Market):
+        def entry(self, ident, now):
+            return {**super().entry(ident, now), 'symbol': {1: 'BTC', 2: 'ETH'}[ident]}
+
+    engine = PaperEngine(initial())
+    engine.state['limits']['max_positions'] = 1
+    engine.cycle(packet, RankedMarket(), NOW)
+    assert list(engine.state['positions']) == ['2']
+    assert [idea['market_id'] for idea in engine.state['idea_comparison']['ideas']] == [2, 1]
+
+
 @pytest.mark.parametrize('side',['long','short'])
 def test_entry_fee_risk_caps_and_signal_dedup(side):
     e,m=opened(side);p=e.state['positions']['1']

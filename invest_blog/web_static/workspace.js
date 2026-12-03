@@ -10,11 +10,9 @@
     ['analytics', '◫ Аналитика', ['overview', 'performance']],
     ['portfolio', '▤ Портфель', ['assets', 'walt', 'bonds', 'risk', 'iis']],
     ['cashflow', '▦ Денежные потоки', ['income', 'calendar']],
-    ['strategy', '◎ Стратегия', ['goals', 'allocation']],
     ['trading', '◈ Т-инвестиции демо', ['trading']],
     ['paper', '◈ Walt демо', ['paper']],
     ['news', '◉ Новости', ['news']],
-    ['editorial', '✎ Редакция', ['desk', 'content', 'tech', 'creator']],
   ];
   const labels = {'walt-agent':'Walt · ИИ-агент',trading:'Т-инвестиции демо',paper:'Walt демо',assets:'Все активы',walt:'Walt · Позиции',desk:'Общая очередь',content:'Инвестиции', tech:'Tech · Черновики', creator:'Creator Studio', news:'Новости · рынки и криптовалюты', publishing:'Публикация и история'};
   const buttons = new Map(oldButtons.map(b => [b.dataset.page || 'iis', b]));
@@ -47,6 +45,10 @@
   }
   const originalShowPage = showPage;
   showPage = function(page) {
+    if(['editorial','desk','content','tech','creator'].includes(page))page='home';
+    if(['strategy','goals','allocation'].includes(page))page='assets';
+    if(page==='berkshire')el('berkshireAnalytics').open=true;
+    if(page==='benchmark'||page==='berkshire')page='performance';
     if(['placements','walt-agent'].includes(page))page='home';
     if(page==='publishing')page='news';
     if (page==='iis') {window.location.href='/iis';return}

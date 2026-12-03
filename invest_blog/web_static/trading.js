@@ -12,7 +12,7 @@
   <div class="lab-tabs" role="tablist" aria-label="Торговая лаборатория"><button type="button" role="tab" aria-selected="true" data-lab-tab="account" class="active">Счёт и позиции</button><button type="button" role="tab" aria-selected="false" data-lab-tab="contracts">Контракты</button><button type="button" role="tab" aria-selected="false" data-lab-tab="settings">Риск и ИИ</button><button type="button" role="tab" aria-selected="false" data-lab-tab="journal">Журнал</button></div>
   <div class="lab-panel" data-lab-panel="account"><div class="grid"><div class="card full"><div class="lab-heading"><h2>Открытые позиции</h2><span class="lab-pill">Только симуляция</span></div><div id="labPositions"></div></div>
     <div class="card full"><h2>Динамика виртуального счёта</h2><div id="labChart"></div><p class="lab-source">Фиолетовая линия — сохранённая оценка, пунктир — стартовый бюджет. Данные индекса и денежного рынка не подставляются.</p></div>
-    <div class="card full"><div class="lab-heading"><h2>История сделок</h2><button type="button" class="editor-btn" id="labHistoryRefresh">Обновить историю</button></div><p id="labHistoryMeta" class="lab-source"></p><div id="labClosed"></div><button type="button" id="labHistoryExpand" class="editor-btn" hidden>Показать больше</button><p class="lab-source">Только закрытые виртуальные позиции. Результат закрытия — после комиссий входа и выхода. Процент — от ГО с запасом на входе; «% —» означает, что историческое ГО не сохранено.</p></div></div></div>
+    <div class="card full"><div class="lab-heading"><h2>История сделок</h2><button type="button" class="editor-btn" id="labHistoryRefresh">Обновить историю</button></div><p id="labWinRate" class="lab-source"></p><p id="labHistoryMeta" class="lab-source"></p><div id="labClosed"></div><button type="button" id="labHistoryExpand" class="editor-btn" hidden>Показать больше</button><p class="lab-source">Только закрытые виртуальные позиции. Результат закрытия — после комиссий входа и выхода. Процент — от ГО с запасом на входе; «% —» означает, что историческое ГО не сохранено.</p></div></div></div>
   <div class="lab-panel" data-lab-panel="contracts" hidden><div class="grid"><div class="card half"><h2>Найти контракт в Т-Инвестициях</h2><form id="labSearchForm"><label class="editor-label">Тикер или название конкретного фьючерса<input id="labSearchQuery" class="editor-input" minlength="2" maxlength="60" required placeholder="Введите тикер или название"></label><div class="editor-buttons"><button type="submit">Найти фьючерсы</button></div></form><div id="labSearchResults"></div><p class="lab-source">Поиск использует существующий read-only токен. При добавлении загружаются точный UID, экспирация, шаг цены, стоимость шага и ГО. Автоматического переноса на следующую серию нет.</p></div>
     <div class="card half"><h2>Наблюдаемые контракты</h2><div id="labWatchlist"></div><p class="lab-source">До пяти контрактов. Счёт 10 000 ₽ не означает, что любой фьючерс доступен: даже один контракт может не пройти ограничение ГО или риска.</p></div></div></div>
   <div class="lab-panel" data-lab-panel="settings" hidden><div class="card full"><h2>Подключения</h2><div class="lab-connection"><div><strong>Т-Инвестиции</strong><small>Только рыночные данные: свечи, цена, торговый статус и параметры контракта.</small><span class="lab-pill">Заявки недоступны</span></div><div><strong id="labAiTitle">ИИ · анализ рынка</strong><small id="labAiModel">Автоматическая проверка рыночных данных.</small></div><div><strong>Фоновый расчёт</strong><small id="labHeartbeat">Процесс ещё не отмечался.</small><code>.\\hub trade-start</code></div></div>
@@ -27,6 +27,9 @@
   const accountSplit=txt('div','');accountSplit.className='full demo-account-split';
   const positionsPanel=page.querySelector('#labPositions').closest('.card'),chartPanel=page.querySelector('#labChart').closest('.card');
   chartPanel.classList.add('demo-chart-panel');positionsPanel.before(accountSplit);accountSplit.append(positionsPanel,chartPanel);
+  const ideasPanel=txt('section','');ideasPanel.className='card full';ideasPanel.hidden=true;
+  const ideasStatus=txt('p','');ideasStatus.className='lab-source';const ideasList=txt('ol','');
+  ideasPanel.append(txt('h2','Сравнение идей'),ideasStatus,ideasList);accountSplit.before(ideasPanel);
   const calendarHost=txt('div','');calendarHost.id='labCalendar';calendarHost.className='card full';calendarHost.style.marginTop='20px';
   const statistics=txt('div','');statistics.className='lab-panel';statistics.dataset.labPanel='statistics';statistics.hidden=true;statistics.append(calendarHost);page.append(statistics);
   const statisticsTab=txt('button','Статистика');statisticsTab.type='button';statisticsTab.dataset.labTab='statistics';statisticsTab.setAttribute('role','tab');statisticsTab.setAttribute('aria-selected','false');page.querySelector('.lab-tabs').insertBefore(statisticsTab,page.querySelector('[data-lab-tab="contracts"]'));
@@ -79,6 +82,10 @@
       const date=txt('small',Number.isFinite(new Date(t.at).getTime())?'Закрыта '+time(t.at):'Время закрытия не сохранено');date.style.display='block';date.className='paper-muted';row.append(date);const d=t.detail,stored=settled.get(t.id),op=stored?.entry;const value=(v,format)=>v!=null&&Number.isFinite(Number(v))?format(v):'Не сохранено';const stopped=(d.reason||'').startsWith('Стоп'),taken=(d.reason||'').startsWith('Цель');closed.append(window.DemoTradeHistory.wrap(row,[['Открыта',window.DemoTradeHistory.date(d.opened_at||op?.at)],['Закрыта',window.DemoTradeHistory.date(t.at)],['Цена входа',value(d.entry??op?.detail.price,price)],['Цена закрытия',value(d.price,price)],['Контрактов',d.contracts],['ГО на входе',value(stored?.margin,rub)],['Причина выхода',d.reason||'Не сохранено'],['Стоп'+(stopped?' · сработал':''),value(d.stop??op?.detail.stop,price),stopped?'stop':null],['Тейк'+(taken?' · сработал':''),value(d.target??op?.detail.target,price),taken?'take':null],['Комиссии входа и выхода',stored?.entryFee!=null&&stored?.exitFee!=null?rub(stored.entryFee+stored.exitFee):null],['Чистый результат',value(stored?.net,rub)]],'tinvest:'+t.id));
     }
     if(!rows.length)closed.append(txt('p','Закрытых виртуальных сделок пока нет.'));
+    const stats=overview.closed_stats??(overview.daily_results||[]).reduce((a,d)=>({wins:a.wins+d.wins,total:a.total+d.closed,unmatched:a.unmatched+d.unmatched}),{wins:0,total:0,unmatched:0});
+    el('labWinRate').textContent=stats.total
+      ? 'Прибыльные сделки · '+(stats.wins/stats.total).toLocaleString('ru-RU',{style:'percent',maximumFractionDigits:2})+' · '+stats.wins+' из '+stats.total+' закрытых'+(stats.unmatched?' · без подтверждённого результата: '+stats.unmatched:'')
+      : 'Прибыльные сделки · пока нет закрытий';
     el('labHistoryMeta').textContent='Показано '+shown.length+' из '+rows.length+' закрытых сделок'+(rows.length?' · последняя: '+time(rows[0].at):'')+(overview.state.last_cycle?' · облачный снимок: '+time(overview.state.last_cycle):'')+'.';
     const expand=el('labHistoryExpand');expand.hidden=rows.length<=10;expand.textContent=historyExpanded?'Свернуть до 10 сделок':'Показать все '+rows.length+' закрытых сделок';
   }
@@ -89,6 +96,20 @@
     el('labEquity').textContent=rub(n(a.equity));el('labPnl').textContent=signed(a.net_pnl)+' · '+(100*n(a.net_pnl)/n(s.budget)).toFixed(2)+'% от виртуального старта';polarity(el('labPnl'),a.net_pnl);
     el('labFree').textContent=rub(n(a.free_margin));el('labMargin').textContent=rub(n(a.margin));el('labCount').textContent=Object.keys(s.positions).length+' / '+s.risk.max_positions;el('labDrawdown').textContent=n(a.drawdown_pct).toFixed(2)+'%';
     el('labMode').textContent=s.enabled?'Входы разрешены · симуляция':'Новые входы на паузе';el('labAsOf').textContent='Последний цикл: '+stamp(s.last_cycle)+' · '+(s.strategy==='connector'?'ИИ':s.strategy==='ai'?'Решения ИИ':'Базовые правила, без ИИ')+' · реальные заявки недоступны';
+    const comparison=s.cloud?.idea_comparison;
+    ideasPanel.hidden=!overview.cloud_mode||!comparison;
+    ideasList.replaceChildren();
+    if(comparison){
+      ideasStatus.textContent=stamp(comparison.at)+' · '+(comparison.ideas.length
+        ? 'Тренд 15м и 1ч проверен. Бот проверяет возможность входа по убыванию оценки ИИ.'
+        : (s.cloud.ai_status||'')+' Подходящих идей для виртуального входа нет.');
+      for(const idea of comparison.ideas){
+        const item=txt('li','');
+        item.append(txt('strong',idea.ticker+' · '+(idea.side==='long'?'лонг':'шорт')),
+          document.createTextNode(' — оценка ИИ '+Math.round(idea.confidence*100)+'/100'));
+        ideasList.append(item);
+      }
+    }
     const positions=el('labPositions');positions.replaceChildren();
     if(!Object.keys(s.positions).length)positions.append(txt('p',overview.cloud_mode?'Пока нет виртуальных позиций. Бот ждёт подходящий сигнал и проверяет лимиты; ручное подтверждение не требуется.':'Открытых виртуальных позиций нет. Выбери контракт и настрой режим в разделе «Риск и ИИ».'));
     for(const [uid,p] of Object.entries(s.positions)){

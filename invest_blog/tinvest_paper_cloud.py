@@ -171,7 +171,9 @@ def cycle(lab,store,market,clock=None):
             s=lab._load(db);s['watchlist']=watch;s['cloud']['coverage']=universe
             # Persist intent before the external model call; no automatic double call.
             s['cloud']['next_analysis']=(now+timedelta(hours=2)).isoformat()
-            s['cloud']['ai_status']='Пакет анализа зарезервирован.';lab._save(db,s)
+            s['cloud']['ai_status']='Пакет анализа зарезервирован.'
+            s['cloud'].pop('idea_comparison', None)
+            lab._save(db,s)
         store.save(pack(lab))
         for uid in watch:
             try:
@@ -187,13 +189,29 @@ def cycle(lab,store,market,clock=None):
             try:proposals=review(candidates);status=f'ИИ проверил {len(proposals)} контрактов.'
             except Exception:status='ИИ недоступен или ответ не прошёл проверку. Новые входы пропущены.'
         else:status='Нет свежих доступных контрактов для анализа; рынок может быть закрыт.'
+    ranked = sorted(
+        (c for c in candidates if not c['position']
+         and proposals.get(c['uid'], {}).get('action') in ('long', 'short')
+         and proposals[c['uid']]['confidence'] >= .65),
+        key=lambda c: (-proposals[c['uid']]['confidence'], c['uid']),
+    )
+    priority = [uid for uid, proposal in proposals.items() if proposal['action'] == 'close']
+    priority.extend(c['uid'] for c in ranked)
+
     def ai(features,position):
         return proposals.get(features['uid'],{'action':'hold','confidence':0,'reason':status})
     ai.batch_verified=True
-    result=lab.cycle(market,clock=clock,ai=ai,decisions=analyze)
+    result=lab.cycle(market,clock=clock,ai=ai,decisions=analyze,priority=priority)
     lab.heartbeat()
     with lab.db() as db:
         s=lab._load(db);s['cloud'].update(ai_status=status if analyze else meta.get('ai_status',status),model=MODEL)
+        if analyze:
+            s['cloud']['idea_comparison'] = {
+                'at': now.isoformat(),
+                'ideas': [{'ticker': c['contract']['ticker'],
+                           'side': proposals[c['uid']]['action'],
+                           'confidence': proposals[c['uid']]['confidence']} for c in ranked[:3]],
+            }
         if analyze and not candidates:s['cloud']['next_analysis']=(now+timedelta(minutes=30)).isoformat()
         lab._save(db,s)
     store.save(pack(lab))

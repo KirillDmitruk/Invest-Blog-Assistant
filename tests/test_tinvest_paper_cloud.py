@@ -72,20 +72,32 @@ def test_cloud_monitor_never_reopens_or_reanalyzes_same_batch(tmp_path,monkeypat
     now=datetime(2026,11,23,10,tzinfo=timezone.utc);lab=seed(tmp_path/'cloud.db')
     c={'uid':'x','ticker':'TEST','tick':'1','tick_value':'5','margin_long':'500','margin_short':'500','expires_at':(now+timedelta(days=30)).isoformat()}
     bars=[{'time':(now-timedelta(minutes=(35-i)*15)).isoformat(),'open':str(100+i),'close':str(100+i),'high':str(101+i),'low':str(99+i)} for i in range(35)]
+    with lab.db() as db:
+        state = lab._load(db)
+        state['risk']['max_positions'] = 1
+        lab._save(db, state)
     class Market:
         analyze=True
-        def universe(self,clock):return {'uids':['x'],'eligible_contracts':1,'selection':'test'}
-        def snapshot(self,uid,clock=None):return {'contract':c,'price':'135','quoted_at':(clock or now).isoformat(),'tradeable':True,'candles':bars}
+        def universe(self,clock):return {'uids':['x','y'],'eligible_contracts':2,'selection':'test'}
+        def snapshot(self,uid,clock=None):
+            contract = c if uid == 'x' else {**c, 'uid': 'y', 'ticker': 'SECOND'}
+            return {'contract':contract,'price':'135','quoted_at':(clock or now).isoformat(),'tradeable':True,'candles':bars}
     class Store:
         saved=[]
         def save(self,value):self.saved.append(value)
     calls=[]
     def review(candidates):
         calls.append(candidates)
-        return {'x':{'action':'long','confidence':.8,'reason':'Test rising trend'}}
+        return {uid: {'action':'long','confidence':score,'reason':'Test rising trend'}
+                for uid, score in [('x', .8), ('y', .9)]}
     monkeypatch.setattr(module,'review',review)
     store=Store();module.cycle(lab,store,Market(),now)
     assert len(calls)==1 and len(lab.overview()['trades'])==1
+    state = lab.overview()['state']
+    assert list(state['positions']) == ['y']
+    comparison = state['cloud']['idea_comparison']
+    assert [idea['ticker'] for idea in comparison['ideas']] == ['SECOND', 'TEST']
     module.cycle(lab,store,Market(),now+timedelta(minutes=1))
+    assert lab.overview()['state']['cloud']['idea_comparison'] == comparison
     assert len(calls)==1 and len(lab.overview()['trades'])==1
     assert len(store.saved)==3 # Intent before AI, then two ledger checkpoints.

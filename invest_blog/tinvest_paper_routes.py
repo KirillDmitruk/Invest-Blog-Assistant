@@ -39,7 +39,7 @@ class FuturesDashboard:
                 if value['state'].get('cloud_managed') is not True or value['state']['budget']!='1000000':raise ValueError('Wrong virtual account')
                 value.update(cloud_mode=True,sync='ok',ai={'provider':'Cloudflare','model':value['state']['cloud'].get('model','Gemma'), 'configured':True})
                 value['notes']+=['Облако: мониторинг примерно раз в 5 минут, анализ ИИ раз в 2 часа. Запуски могут задерживаться.',
-                    'Стоп — 2 ATR, цель — 4 ATR; исполнение по минутным свечам приблизительное. При касании обоих уровней сначала стоп.',
+                    'Стоп — 2 ATR, цель — 1,5 R для новых входов (около 3 ATR); исполнение по минутным свечам приблизительное. При касании обоих уровней сначала стоп.',
                     'Комиссия в модели: 2 ₽ за контракт на сторону; проскальзывание — 1 тик. Это не тариф брокера.',
                     'Бюджет отдельный: 1 000 000 ₽. Старая локальная история сохранена. ИИ не получает реальные счета или баланс.']
                 self.checked=time.time();value['fetched_at']=self.checked;self.cached=value;return value

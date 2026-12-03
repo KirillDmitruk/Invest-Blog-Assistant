@@ -1,9 +1,10 @@
 """Validated, CSRF-protected manual portfolio API."""
-from datetime import date
+from contextlib import asynccontextmanager
+from datetime import date, datetime
 from decimal import Decimal, DecimalException
 import os
 import re
-from threading import Lock
+from threading import Event, Lock, Thread
 from time import monotonic
 from typing import Annotated, Literal
 from uuid import UUID
@@ -110,12 +111,14 @@ class ManualValuation(BaseModel):
         if self.pnl_pct == -100 and self.value > 0:
             raise ValueError('При убытке 100% текущая стоимость равна нулю')
         if self.quote_symbol and self.quote_symbol not in capital_live.REFERENCE_SYMBOLS.get(self.source, ()):
-            raise ValueError('Выбери точный тикер из группы Walt')
+            raise ValueError('Выбери точный тикер для этой площадки')
+        if self.quote_symbol and self.currency == 'RUB' and self.quantity is None:
+            raise ValueError('Для оценки в рублях укажи точное количество')
         if self.quote_symbol and self.anchor_price_usd is None and self.quantity is None:
             raise ValueError('Укажи цену на дату оценки или точное количество')
         if self.anchor_price_usd is not None or self.quantity is not None:
             if not self.quote_symbol:
-                raise ValueError('Для переоценки позиции нужен тикер Walt')
+                raise ValueError('Для переоценки позиции нужен тикер')
             if self.anchor_price_usd == 0 or self.quantity == 0:
                 raise ValueError('Цена и количество должны быть больше нуля')
         return self
@@ -127,7 +130,7 @@ class ManualValuationUpdate(ManualValuation, Revision):
 
 class WaltCashMovement(BaseModel):
     request_id: UUID
-    kind: Literal['deposit', 'withdrawal', 'purchase', 'sale']
+    kind: Literal['deposit', 'withdrawal', 'purchase', 'sale', 'balance']
     amount_usdt: Annotated[Decimal, Field(gt=0, le=1_000_000_000, decimal_places=2, allow_inf_nan=False)]
     occurred_on: date
     reflected: bool = False
@@ -154,7 +157,7 @@ class Fx(Revision):
         return Position.past_date(value)
 
 
-def register_walt_routes(app, db_path, require_editor):
+def register_walt_routes(app, db_path, require_editor, *, daily_broker_refresh=False):
     store = WaltPortfolio(db_path)
     router = APIRouter(prefix='/api/assets')
 
@@ -173,10 +176,10 @@ def register_walt_routes(app, db_path, require_editor):
             except (ImportError, ValueError):
                 pass
 
-    def update_once(source, update, message):
+    def update_once(source, update, message, *, force=False):
         with live_locks[source]:
             previous = last_refresh.get(source)
-            if previous and monotonic() - previous[0] < 55:
+            if not force and previous and monotonic() - previous[0] < 55:
                 if not previous[1]:
                     raise HTTPException(503, message)
                 return {'status': 'cached'}
@@ -193,33 +196,76 @@ def register_walt_routes(app, db_path, require_editor):
         ids = accounts()
         return {**store.summary(ids), 'bybit_configured': bybit_portfolio.configured(),
                 'tinvest_configured': bool(ids and os.getenv('TINVEST_TOKEN', '').strip()),
-                'walt_quote_symbols': capital_live.REFERENCE_SYMBOLS}
+                'walt_quote_symbols': capital_live.REFERENCE_SYMBOLS,
+                'walt_crypto_targets': capital_live.WALT_CRYPTO_TARGETS,
+                'walt_gold_symbols': ['XAUT']}
+
+    def refresh_broker_snapshot(ids, token, *, force=False):
+        timezone = ZoneInfo(os.getenv('TIMEZONE', 'Europe/Moscow'))
+        return update_once(
+            'tinvest', lambda: store.save_live_broker(capital_live.broker_snapshot(token, ids, timezone)),
+            'Т-Инвестиции не ответили. Показана последняя сохранённая оценка.', force=force)
+
+    if daily_broker_refresh:
+        stopped = Event()
+
+        def run_daily_refresh():
+            moscow = ZoneInfo('Europe/Moscow')
+            while not stopped.is_set():
+                ids = accounts()
+                token = os.getenv('TINVEST_TOKEN', '').strip()
+                current_day = datetime.now(moscow).date()
+                if ids and token and not store.has_live_broker_on(ids, current_day, moscow):
+                    try:
+                        if refresh_broker_snapshot(ids, token)['status'] == 'saved':
+                            store.report_points(ids, capture=True)
+                    except HTTPException:
+                        pass
+                stopped.wait(300)
+
+        def start_daily_refresh():
+            stopped.clear()
+            Thread(target=run_daily_refresh, name='tinvest-daily-refresh', daemon=True).start()
+
+        @asynccontextmanager
+        async def broker_lifespan(_app):
+            start_daily_refresh()
+            try:
+                yield
+            finally:
+                stopped.set()
+
+        router.lifespan_context = broker_lifespan
 
     @router.post('/tinvest/refresh')
-    def refresh_broker(request: Request, background_tasks: BackgroundTasks):
+    def refresh_broker(request: Request, background_tasks: BackgroundTasks, force: bool = False):
         require_editor(request)
         ids = accounts()
         token = os.getenv('TINVEST_TOKEN', '').strip()
         if not token or not ids:
             raise HTTPException(409, 'Для обновления нужны TINVEST_TOKEN и TINVEST_ACCOUNT_IDS.')
-        def update():
-            timezone = ZoneInfo(os.getenv('TIMEZONE', 'Europe/Moscow'))
-            store.save_live_broker(capital_live.broker_snapshot(token, ids, timezone))
-        result = update_once('tinvest', update, 'Т-Инвестиции не ответили. Показана последняя сохранённая оценка.')
+        result = refresh_broker_snapshot(ids, token, force=force)
         if result['status']=='saved':
             background_tasks.add_task(save_monthly, ids)
         return result
 
     @router.post('/walt/quotes/refresh')
-    def refresh_walt_quotes(request: Request, background_tasks: BackgroundTasks):
+    @router.post('/quotes/refresh')
+    def refresh_market_quotes(request: Request, background_tasks: BackgroundTasks, force: bool = False):
         require_editor(request)
-        symbols = store.walt_quote_symbols()
+        symbols = tuple(dict.fromkeys((*store.walt_quote_symbols(), *capital_live.WALT_PURCHASE_SYMBOLS)))
         if not symbols:
             return {'status': 'no_positions'}
+        received_quotes = 0
+
         def update():
-            store.save_walt_quotes(capital_live.market_quotes(symbols))
-        result = update_once('walt', update, 'CoinGecko не вернул котировки. Показаны последние сохранённые цены.')
+            nonlocal received_quotes
+            quotes = capital_live.market_quotes(symbols)
+            store.save_walt_quotes(quotes)
+            received_quotes = len(quotes)
+        result = update_once('walt', update, 'CoinGecko не вернул котировки. Показаны последние сохранённые цены.', force=force)
         if result['status']=='saved':
+            result.update(requested_quotes=len(symbols), received_quotes=received_quotes)
             background_tasks.add_task(save_monthly, accounts())
         return result
 
@@ -263,6 +309,23 @@ def register_walt_routes(app, db_path, require_editor):
         require_editor(request)
         try:
             return {'id': store.add_walt_cash_movement(payload.model_dump(), accounts())}
+        except Conflict as exc:
+            raise HTTPException(409, str(exc)) from None
+
+    @router.post('/walt/purchases', status_code=201)
+    def record_asset_purchase(payload: WaltCashMovement, symbol: str, request: Request):
+        require_editor(request)
+        if symbol not in capital_live.WALT_PURCHASE_SYMBOLS or payload.kind != 'purchase' or payload.reflected:
+            raise HTTPException(422, 'Выбери актив Walt и сумму покупки.')
+        if payload.occurred_on != now().date():
+            raise HTTPException(422, 'Покупка по текущей котировке доступна за сегодня.')
+        try:
+            quote = capital_live.market_quotes([symbol]).get(symbol)
+        except (ValueError, OSError):
+            quote = None
+        try:
+            return {'id': store.add_walt_cash_movement(
+                {**payload.model_dump(), 'purchase_symbol': symbol}, accounts(), quote)}
         except Conflict as exc:
             raise HTTPException(409, str(exc)) from None
 

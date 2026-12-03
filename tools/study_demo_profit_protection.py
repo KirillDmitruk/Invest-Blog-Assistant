@@ -20,9 +20,9 @@ def main():
         if not op or datetime.fromisoformat(op['at'])<baseline:continue
         result={'symbol':row['ticker'],'open_at':op['at'],'close_at':row['at']}
         try:
-            c=state['watchlist'][row['uid']];d=op['detail'];direction=1 if d['side']=='long' else -1
+            c=state['watchlist'].get(row['uid']) or market.contract(row['uid']);d=op['detail'];close=row['detail'];direction=1 if d['side']=='long' else -1
             entry=float(d['price']);tick=float(c['tick']);slip=int(state['risk']['slippage_ticks'])*tick
-            stop=entry-direction*int(d['stop_ticks'])*tick;target=entry+direction*int(d['stop_ticks'])*tick*2
+            stop=float(close.get('stop') or d.get('stop') or (entry-direction*int(d['stop_ticks'])*tick));target=float(close.get('target') or d.get('target') or (entry+direction*int(d['stop_ticks'])*tick*2))
             start=datetime.fromisoformat(op['at']).replace(second=0,microsecond=0)+timedelta(minutes=1)
             end=datetime.fromisoformat(row['at']).replace(second=0,microsecond=0)+timedelta(minutes=1);bars={}
             cursor=start
@@ -35,15 +35,36 @@ def main():
                 cursor=until
             rows=[bars[t] for t in sorted(bars)];expected=list(range(int(start.timestamp()),int(end.timestamp()),60))
             if [b['t'] for b in rows]!=expected:raise ValueError('Minute gaps or closed session: no continuous replay claim')
-            cost=2*float(state['risk']['commission'])/float(c['tick_value'])*tick
+            contracts=int(close['contracts']);tick_value=float(c['tick_value'])
+            fees=float(d['fee'])+float(close['fee'])
+            cost=fees/contracts/tick_value*tick
             replay=compare_exits(rows,entry,stop,target,d['side'],slip,cost)
-            actual=float(row['detail']['price']);old=replay['baseline'];new=replay['break_even']
-            if not old or abs(old['exit']-actual)>tick*.01:raise ValueError('Baseline exit does not match recorded fill')
-            if not new:raise ValueError('Alternative exit not observed')
+            actual=float(close['price']);old=replay['baseline']
+            if not old or abs(old['exit']-actual)>tick*.01:
+                raise ValueError('Baseline exit does not match recorded fill')
+            actual_net=float(close['pnl_before_exit_fee'])-fees
             risk=abs(entry-stop)
-            result.update(status='matched',actual_r=(actual-entry)*direction/risk,alternative_r=(new['exit']-entry)*direction/risk,alternative_reason=new['reason'],delta_r=(new['exit']-actual)*direction/risk)
+            variants={}
+            for name in ('break_even','take_1_5r'):
+                alternative=replay[name]
+                if not alternative:raise ValueError('Alternative exit not observed')
+                delta_price=(alternative['exit']-actual)*direction
+                delta_net=delta_price/tick*tick_value*contracts
+                variants[name]={'reason':alternative['reason'],'delta_r':delta_price/risk,
+                                'net_rub':round(actual_net+delta_net,2)}
+            result.update(status='matched',actual_r=(actual-entry)*direction/risk,
+                          actual_net_rub=round(actual_net,2),variants=variants)
         except Exception as e:result.update(status='unverified',reason=str(e)[:180])
         cases.append(result);print(json.dumps(result,ensure_ascii=True),flush=True)
-    matched=[c for c in cases if c['status']=='matched'];out={'scope':'Fixed recorded entries, continuous closed minute bars, conservative next-minute break-even at +1R. R is price return, not account return. Fees approximated in break-even level; current tick value, no entry resimulation or future-path extrapolation. Not an out-of-sample strategy backtest.','cases':cases,'matched':len(matched),'delta_r':sum(c['delta_r'] for c in matched),'enabled':False}
-    args.output.write_text(json.dumps(out,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps({'matched':len(matched),'total':len(cases),'delta_r':out['delta_r'],'enabled':False}))
+    matched=[c for c in cases if c['status']=='matched']
+    series={'baseline':[c['actual_net_rub'] for c in matched]}
+    series.update({name:[c['variants'][name]['net_rub'] for c in matched]
+                   for name in ('break_even','take_1_5r')})
+    summary={name:{'net_rub':round(sum(values),2),'wins':sum(v>0 for v in values),
+                   'win_pct':round(100*sum(v>0 for v in values)/len(values),2) if values else None}
+             for name,values in series.items()}
+    out={'scope':'Fixed entries after the strategy baseline. Continuous complete minute bars and matching baseline fill required. Alternative RUB deltas use available contract tick value; no entry resimulation. Stop wins ambiguity.','cases':cases,
+         'matched':len(matched),'summary':summary,'enabled':False}
+    args.output.write_text(json.dumps(out,ensure_ascii=False,indent=2),encoding='utf-8')
+    print(json.dumps({'matched':len(matched),'total':len(cases),'summary':summary,'enabled':False}))
 if __name__=='__main__':main()

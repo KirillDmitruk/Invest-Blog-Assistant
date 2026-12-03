@@ -1,8 +1,12 @@
 """Local-only read-only FastAPI dashboard. Never exposes invest credentials."""
 from __future__ import annotations
 
+from decimal import Decimal
 from pathlib import Path
+import re
 import secrets
+from threading import Lock
+from time import monotonic
 
 from fastapi import HTTPException, Request
 from datetime import date, datetime, timedelta, timezone as dt_timezone
@@ -12,11 +16,17 @@ from fastapi import FastAPI
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
+import httpx
+from pydantic import BaseModel, Field
+from xml.etree.ElementTree import ParseError
 
 from .portfolio_store import PortfolioStore
+from .portfolio_income import WaltIncome
 from .integrity import check_integrity
 from .storage import DraftStore
-from .bond_analytics import get_bond_analytics
+from .bond_analytics import get_bond_analytics, recent_payouts
+from .dividend_calendar import upcoming_dividends
+from .walt_dividends import walt_dividends
 from .risk import analyze_portfolio
 from .goals import GoalStore, evaluate_goals
 from . import monthly_reports
@@ -31,7 +41,7 @@ from .tech_store import TechDraftStore
 from .tech_news import TechNewsStore, CATEGORY_LABELS
 from .posts import PostGenerator, previous_workweek
 from .blog_report import build_blog_report
-from .tinvest import TInvest
+from .tinvest import TInvest, TInvestError
 from .config import Settings
 from .model import Draft
 from .monthly_investments import MonthlyPlans, fetch_cbr_usd
@@ -39,9 +49,15 @@ from .monthly_investments import MonthlyPlans, fetch_cbr_usd
 HTML_PATH = Path(__file__).parent / 'web_static' / 'index.html'
 
 
+class WaltDividendReceipt(BaseModel):
+    day: date
+    symbol: str = Field(max_length=12)
+    usd: Decimal = Field(gt=0, le=1_000_000, decimal_places=8)
+
+
 def create_app(db_path: Path, bond_target: float = 0.60, max_position: float = 0.15,
                timezone: ZoneInfo | None = None,
-               times: dict[str, tuple[int, int]] | None = None) -> FastAPI:
+               times: dict[str, tuple[int, int]] | None = None, *, daily_broker_refresh: bool = False) -> FastAPI:
     app = FastAPI(title='Content Hub v2.4', docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost', 'testserver'])
     @app.middleware('http')
@@ -51,6 +67,7 @@ def create_app(db_path: Path, bond_target: float = 0.60, max_position: float = 0
             response.headers['Cache-Control']='no-store'
         return response
     portfolio=PortfolioStore(db_path)
+    walt_income = WaltIncome(portfolio)
     drafts=DraftStore(db_path)
     tech_drafts=TechDraftStore(db_path)
     creator=CreatorStore(db_path)
@@ -62,6 +79,12 @@ def create_app(db_path: Path, bond_target: float = 0.60, max_position: float = 0
     workflow=EditorialWorkflow(db_path)
     csrf_nonce=secrets.token_urlsafe(32)
     monthly_plans=MonthlyPlans(db_path)
+    dividend_lock = Lock()
+    dividend_cache = None
+    walt_dividend_lock = Lock()
+    walt_dividend_cache = None
+    payout_lock = Lock()
+    payout_cache = None
 
     def require_editor(request: Request):
         # No automatic CORS grants. Custom header requires same-origin JS to
@@ -77,7 +100,7 @@ def create_app(db_path: Path, bond_target: float = 0.60, max_position: float = 0
     from .editor_tools import register_editor_tools
     register_editor_tools(app, require_editor)
     from .walt_routes import register_walt_routes
-    capital = register_walt_routes(app, db_path, require_editor)
+    capital = register_walt_routes(app, db_path, require_editor, daily_broker_refresh=daily_broker_refresh)
     from .paper_routes import register_paper_routes
     register_paper_routes(app, db_path)
     from .trading_routes import register_trading_routes
@@ -296,6 +319,105 @@ def create_app(db_path: Path, bond_target: float = 0.60, max_position: float = 0
     def bonds():
         return get_bond_analytics(portfolio, today=datetime.now(timezone).date() if timezone else None)
 
+    @app.get('/api/analytics/payouts')
+    def payouts(refresh: bool = False):
+        nonlocal payout_cache
+        settings = Settings.load()
+        now = datetime.now(timezone or settings.timezone)
+        accounts = tuple(dict.fromkeys(settings.account_ids))
+        if not settings.invest_token or not accounts:
+            return {'status': 'not_configured'}
+        key = (now.date(), accounts)
+        with payout_lock:
+            cached = payout_cache if payout_cache and payout_cache[0] == key else None
+            if cached and monotonic() - cached[1] < (15 if refresh or cached[2]['status'] == 'saved' else 180):
+                return cached[2]
+            api = TInvest(settings.invest_token, settings.timezone)
+            try:
+                report = recent_payouts(portfolio, accounts, now, api)
+            except (TInvestError, ValueError, KeyError, TypeError, ArithmeticError):
+                report = ({**cached[2], 'status': 'saved'} if cached else
+                          recent_payouts(portfolio, accounts, now))
+            finally:
+                api.session.close()
+            payout_cache = (key, monotonic(), report)
+            return report
+
+    @app.get('/api/analytics/income')
+    def analytics_income(refresh: bool = False):
+        settings = Settings.load()
+        live = payouts(refresh)
+        today = (date.fromisoformat(live['today']) if 'today' in live else
+                 datetime.now(timezone or settings.timezone).date())
+        accounts = tuple(dict.fromkeys(settings.account_ids)) or None
+        return {**walt_income.chart(today, accounts, live), 'payouts': live}
+
+    @app.put('/api/analytics/walt-income')
+    def save_walt_income(receipt: WaltDividendReceipt, request: Request):
+        require_editor(request)
+        symbol = receipt.symbol.strip().upper()
+        if not re.fullmatch(r'[A-Z][A-Z0-9]{0,9}X', symbol):
+            raise HTTPException(422, 'Укажи тикер xStock, например AAPLx.')
+        today = datetime.now(timezone or ZoneInfo('Europe/Moscow')).date()
+        if not date(2000, 1, 1) <= receipt.day <= today:
+            raise HTTPException(422, 'Укажи дату фактического начисления.')
+        try:
+            fx = fetch_cbr_usd(receipt.day)
+        except (httpx.HTTPError, ParseError, ValueError, ArithmeticError):
+            raise HTTPException(503, 'Курс ЦБ на дату начисления недоступен. Повтори попытку.') from None
+        walt_income.save(receipt.day, symbol, receipt.usd, fx)
+        return {'status': 'saved'}
+
+    @app.delete('/api/analytics/walt-income/{day}/{symbol}', status_code=204)
+    def delete_walt_income(day: date, symbol: str, request: Request):
+        require_editor(request)
+        if not walt_income.delete(day, symbol.upper()):
+            raise HTTPException(404, 'Начисление уже удалено.')
+
+    @app.get('/api/analytics/capital')
+    def capital_analytics():
+        settings = Settings.load()
+        today = datetime.now(timezone or settings.timezone).date()
+        return capital.analytics(settings.account_ids, today)
+
+    @app.get('/api/analytics/dividends')
+    def dividend_analytics():
+        nonlocal dividend_cache
+        settings = Settings.load()
+        if not settings.invest_token or not settings.account_ids:
+            return {'status': 'not_configured'}
+        as_of, positions = portfolio.dividend_positions(settings.account_ids)
+        if not as_of:
+            return {'status': 'no_snapshot'}
+        today = datetime.now(timezone or settings.timezone).date()
+        key = (today, as_of, positions, settings.account_ids)
+        with dividend_lock:
+            if dividend_cache and dividend_cache[0] == key and monotonic() < dividend_cache[1]:
+                return dividend_cache[2]
+            report = upcoming_dividends(TInvest(settings.invest_token, settings.timezone), positions, today)
+            result = {'status': 'ok', 'as_of': as_of, **report}
+            ttl = 3600 if report['checked'] == report['total'] else 120
+            dividend_cache = (key, monotonic() + ttl, result)
+            return result
+
+    @app.get('/api/analytics/walt-dividends')
+    def walt_dividend_analytics():
+        nonlocal walt_dividend_cache
+        positions = capital.xstock_positions()
+        today = datetime.now(timezone or ZoneInfo('Europe/Moscow'))
+        with walt_dividend_lock:
+            if walt_dividend_cache and walt_dividend_cache[0] == positions and monotonic() < walt_dividend_cache[1]:
+                return walt_dividend_cache[2]
+            report = walt_dividends(positions, today)
+            full = report['status'] == 'ok' and report['applied_checked'] == report['upcoming_checked'] == report['total']
+            # Invalidate the cache at the next publication time.
+            ttl = 3600 if full else 120
+            if report.get('upcoming'):
+                activation = datetime.fromisoformat(report['upcoming'][0]['at'])
+                ttl = min(ttl, max(15, (activation - today).total_seconds()))
+            walt_dividend_cache = (positions, monotonic() + ttl, report)
+            return report
+
     def performance_report(start: str | None = None, end: str | None = None):
         try:
             beginning = date.fromisoformat(start) if start else None
@@ -309,6 +431,32 @@ def create_app(db_path: Path, bond_target: float = 0.60, max_position: float = 0
     @app.get('/api/performance')
     def performance(start: str | None = None, end: str | None = None):
         return performance_report(start, end)
+
+    @app.get('/api/benchmarks')
+    def benchmarks(period: str = '1y', currency: str = 'RUB',
+                   berkshire: bool = False, price_index: bool = False):
+        from .benchmarks import PERIODS, compare
+        if period not in PERIODS or currency not in ('RUB', 'USD') or berkshire and currency != 'USD':
+            raise HTTPException(status_code=422, detail='Некорректный период или валюта сравнения')
+        return compare(portfolio, period, currency, berkshire=berkshire, price_index=price_index)
+
+    @app.get('/api/berkshire/tracking')
+    def berkshire_tracking():
+        from .berkshire_tracking import tracking
+        from time import time
+        try:
+            return tracking(int(time() // 3600))
+        except (OSError, ValueError) as exc:
+            raise HTTPException(status_code=503, detail='Dataroma temporarily unavailable') from exc
+
+    @app.get('/api/berkshire/disclosures')
+    def berkshire_disclosures():
+        from .benchmarks import disclosures
+        from time import time
+        try:
+            return disclosures(int(time() // 3600))
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise HTTPException(status_code=503, detail='Раскрытия SEC временно недоступны') from exc
 
     @app.get('/api/performance/export')
     def performance_export(table: str = 'all', start: str | None = None, end: str | None = None):

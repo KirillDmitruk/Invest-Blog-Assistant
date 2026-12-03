@@ -286,7 +286,7 @@ def test_multi_asset_wallet_groups_and_native_usdt(context):
     assert result['combined']['total_rub'] == '10500.00'
     cifra = next(row for row in result['allocation'] if row['group']=='cifra')
     assert (cifra['currency'], cifra['value_native'], cifra['pnl_amount']) == ('USDT','40.00','-2.00')
-    assert any('1 USDT' in warning for warning in result['warnings'])
+    assert not any('1 USDT' in warning for warning in result['warnings'])
 
 
 def test_bybit_signed_refresh_replaces_manual_total_and_keeps_last_success(context, monkeypatch, tmp_path):
@@ -365,7 +365,7 @@ def test_live_walt_quotes_reprice_position_without_changing_cost(context, monkey
     assert client.post(endpoint).status_code == 403
     assert client.post(endpoint, headers=headers).status_code == 200
     assert client.post(endpoint, headers=headers).json()['status'] == 'cached'
-    assert seen == ['BTC']
+    assert seen == list(capital_live.WALT_PURCHASE_SYMBOLS)
     store.save_walt_quotes({'BTC': stale})
     updated = client.get('/api/assets/overview').json()
     row = updated['manual'][0]
@@ -426,7 +426,7 @@ def test_market_references_use_exact_ids_and_provider_time():
 
 
 def test_walt_cash_changes_portfolio_once_and_can_be_allocated(context):
-    client, headers, _ = context
+    client, headers, store = context
     endpoint = '/api/assets/walt/movements'
     at = now().date()
     assert set_fx(client, headers).status_code == 200
@@ -445,6 +445,11 @@ def test_walt_cash_changes_portfolio_once_and_can_be_allocated(context):
     first = client.post(endpoint,headers=headers,json=operation)
     assert first.status_code == 201
     deposit_id = first.json()['id']
+    capital = client.get('/api/analytics/capital').json()
+    assert capital['total_rub'] == '17000.00'
+    assert capital['composition']['cash'] == '7000.00'
+    assert capital['history'][-1] == {'day': at.isoformat(), 'total': '17000.00'}
+    assert store.report_points()[at.strftime('%Y-%m')]['capital_rub'] == '17000.00'
     retry = client.post(endpoint,headers=headers,json=operation)
     assert retry.json()['id'] == deposit_id
     assert client.post(endpoint,headers=headers,json={**operation,'amount_usdt':'71'}).status_code == 409
@@ -468,6 +473,54 @@ def test_walt_cash_changes_portfolio_once_and_can_be_allocated(context):
     assert client.post(endpoint,headers=headers,json=operation).status_code == 409
     assert client.get('/api/assets/overview').json()['walt']['total_usd'] == '100.00'
     assert post('deposit','0.001').status_code == 422
+
+    assert post('deposit', '2').status_code == 201
+    assert post('balance', '8.32').status_code == 201
+    assert post('purchase', '3').status_code == 201
+    assert post('purchase', '5.33').status_code == 409
+    view = client.get('/api/assets/overview').json()
+    assert view['walt']['cash']['balance_usdt'] == '5.32'
+    assert view['walt']['cash']['deposits_usdt'] == '92.00'
+    assert view['walt']['total_usd'] == '105.32'
+
+
+def test_exchange_tracking_reprices_rubles_and_replaces_the_bybit_total(context, monkeypatch):
+    client, headers, store = context
+    clock = now()
+    assert set_fx(client, headers, '100').status_code == 200
+    day = clock.date().isoformat()
+    endpoint = '/api/assets/manual'
+    for fields in (
+        {'source':'binance', 'name':'BNB', 'currency':'RUB', 'value':'1000', 'quantity':'0.02',
+         'quote_symbol':'BNB', 'pnl_amount':'250'},
+        {'source':'bybit', 'name':'Криптовалюта Bybit', 'currency':'USD', 'value':'27'},
+        {'source':'bybit', 'name':'PYTH', 'currency':'USD', 'value':'5', 'quantity':'10', 'quote_symbol':'PYTH'},
+    ):
+        response = client.post(endpoint, headers=headers, json={**fields, 'valued_on':day})
+        assert response.status_code == 201, response.text
+    store.save_bybit({'captured_at':clock.isoformat(), 'total_usd':'80', 'accounts':[]})
+    before = client.get('/api/assets/overview').json()
+    assert before['combined']['total_rub'] == '1500.00'
+    assert before['bybit'] is None
+    assert next(row for row in before['manual'] if row['name']=='Криптовалюта Bybit')['included'] is False
+
+    def quotes(symbols):
+        assert set(symbols) == {'PYTH', *capital_live.WALT_PURCHASE_SYMBOLS}
+        return {'BNB':{'price_usd':'600', 'as_of':clock.isoformat()},
+                'PYTH':{'price_usd':'0.6', 'as_of':clock.isoformat()}}
+
+    monkeypatch.setattr(capital_live, 'market_quotes', quotes)
+    assert client.post('/api/assets/quotes/refresh', headers=headers).status_code == 200
+    view = client.get('/api/assets/overview').json()
+    assert view['combined']['total_rub'] == '1800.00'
+    assert view['walt']['tracked'] == 0
+    positions = {row['symbol']:row for row in view['allocation']}
+    bnb = positions['BNB']
+    assert (bnb['group'], bnb['market'], bnb['value_native'], bnb['pnl_amount']) == ('binance', 'crypto', '1200.00', '450.00')
+    assert Decimal(bnb['average_cost_rub']) == Decimal('37500')
+    assert Decimal(bnb['quote']['price_rub']) == Decimal('60000')
+    assert positions['PYTH']['pnl_amount'] is None
+    assert positions['PYTH']['change_from_snapshot_pct'] == '20.00'
 
 
 def test_same_holdings_roll_up_to_markets_and_readable_review(context):

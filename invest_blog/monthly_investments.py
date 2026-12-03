@@ -33,9 +33,12 @@ def as_minor(value: object) -> int:
     return int((d*100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
-def fetch_cbr_usd() -> dict:
-    """Official CBR latest daily XML. Fail closed; no fabricated or stale FX rate."""
-    resp=httpx.get('https://www.cbr.ru/scripts/XML_daily.asp',timeout=12,follow_redirects=True)
+def fetch_cbr_usd(on: date | None = None) -> dict:
+    """Official daily USD rate, optionally as of an accrual date."""
+    url = 'https://www.cbr.ru/scripts/XML_daily.asp'
+    if on is not None:
+        url += '?date_req=' + on.strftime('%d/%m/%Y')
+    resp=httpx.get(url,timeout=12,follow_redirects=True)
     resp.raise_for_status()
     root=ET.fromstring(resp.content)
     valute=next((e for e in root.findall('Valute') if e.findtext('CharCode')=='USD'),None)
@@ -46,8 +49,10 @@ def fetch_cbr_usd() -> dict:
     if not rate.is_finite() or rate<=0:
         raise ValueError('Некорректный курс ЦБ')
     stamp=root.attrib.get('Date','')
-    rate_date=date.strptime(stamp,'%d.%m.%Y') if hasattr(date,'strptime') else __import__('datetime').datetime.strptime(stamp,'%d.%m.%Y').date()
-    if (date.today()-rate_date).days > 7:
+    rate_date=datetime.strptime(stamp,'%d.%m.%Y').date()
+    if on is not None and not 0 <= (on-rate_date).days <= 14:
+        raise ValueError('Курс ЦБ на дату начисления недоступен')
+    if on is None and (date.today()-rate_date).days > 7:
         raise ValueError('Курс ЦБ устарел более чем на 7 дней')
     return {'rate':str(rate),'date':rate_date.isoformat(),'source':'https://www.cbr.ru/scripts/XML_daily.asp'}
 

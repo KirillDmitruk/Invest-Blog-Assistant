@@ -59,6 +59,31 @@ def group(symbol):
     if len(symbol)==6 and symbol[:3] in currencies and symbol[3:] in currencies:return 'forex'
     return 'other' # Includes crypto; deliberately one capped bucket, no inferred sectors.
 
+def compare_ideas(rows):
+    """Rank AI-reviewed setups for virtual entry using closed-bar evidence."""
+    ideas = []
+    for row in rows:
+        if row.get('side') not in ('long', 'short') or row.get('entry_blockers'):
+            continue
+        if row.get('ai_review', {}).get('accept') is not True:
+            continue
+        scenario = row.get('scenario', {})
+        volume = scenario.get('relative_volume')
+        if type(volume) not in (int, float) or not math.isfinite(volume) or volume < 0:
+            volume = None
+        ideas.append({
+            'symbol': row['symbol'], 'side': row['side'], 'market_id': row['market_id'],
+            'aligned': scenario.get('aligned') is True, 'relative_volume': volume,
+            'label': scenario.get('label'),
+            'breakout': scenario.get('breakout_volume_confirmed') is True,
+        })
+    return sorted(ideas, key=lambda idea: (
+        not idea['aligned'], not idea['breakout'],
+        -(idea['relative_volume'] if idea['relative_volume'] is not None else -1),
+        idea['market_id'],
+    ))
+
+
 class PaperEngine:
     def __init__(self,state):
         self.state=copy.deepcopy(state);self.changes=[]
@@ -191,14 +216,19 @@ class PaperEngine:
         if draw>=num(s['limits']['drawdown_pct']):s['paused']=True;s['pause_reason']='drawdown'
         elif daily>=num(s['limits']['daily_loss_pct']):s['paused']=True;s['pause_reason']='daily_loss'
         reason='Новых подтверждённых ИИ-сигналов нет.';eligible=0;opened=0;s['entry_rejections']=[]
+        s['idea_comparison'] = None
         if s['paused']:reason='Новые входы приостановлены лимитом убытка; виртуальные стопы продолжают проверяться.'
         elif warnings:reason='Новые входы приостановлены: не все текущие позиции удалось проверить.'
         elif packet and packet.get('ai',{}).get('status')=='ok' and 0<=now-packet['created_epoch']<=10800:
             report_id=packet['created_at'];s['last_report']=report_id
             s['last_scan']={'checked':packet.get('checked'),'total':packet.get('total'),'ai_reviewed':packet['ai'].get('reviewed'),'at':report_id}
-            for row in packet['rows']:
-                if row.get('side') not in ('long','short') or row.get('ai_review',{}).get('accept') is not True or row.get('entry_blockers'):continue
-                eligible+=1;signal=report_id+':'+str(row['market_id'])
+            ranked = compare_ideas(packet['rows'])
+            rows_by_market = {row['market_id']: row for row in packet['rows']}
+            s['idea_comparison'] = {'at': report_id, 'ideas': ranked[:3]}
+            eligible = len(ranked)
+            for idea in ranked:
+                row = rows_by_market[idea['market_id']]
+                signal=report_id+':'+str(row['market_id'])
                 if signal in s['seen'] or str(row['market_id']) in closed_markets:continue
                 block=walt_entry_block(s,row,now)
                 if block:

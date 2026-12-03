@@ -162,4 +162,8 @@ class TInvest:
 
     def dividends(self, uid: str, start: date, end: date) -> list[dict]:
         a, b = utc_bounds(start, end, self.tz)
-        return self.call("InstrumentsService", "GetDividends", {"instrumentId": uid, "from": a, "to": b}).get("dividends", [])
+        response = self.call("InstrumentsService", "GetDividends", {"instrumentId": uid, "from": a, "to": b})
+        dividends = response.get("dividends", [])
+        if not isinstance(dividends, list):
+            raise TInvestError("GetDividends: некорректный список дивидендов")
+        return dividends

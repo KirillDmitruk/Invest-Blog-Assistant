@@ -222,6 +222,7 @@ def evaluate(history: History, start: date, end: date, *, detailed=False, includ
                    'net_contributions_rub': round(float(total_contributions),2), 'profit_rub': round(float(profit),2),
                    'external_flows': len(flows), 'snapshots': len(valuations)})
     chain = Decimal(1)
+    series = [(start.isoformat(), 1.0)] if detailed else None
     has_weighted_flow = False
     curve = [{'date': start.isoformat(), 'return_pct': 0.0}] if include_curve else None
     for (d0, v0), (d1, v1) in zip(valuations, valuations[1:]):
@@ -243,6 +244,8 @@ def evaluate(history: History, start: date, end: date, *, detailed=False, includ
             result['reason'] = 'Возврат не может быть рассчитан из данного потока и стоимости'
             return result
         chain *= multiplier
+        if series is not None:
+            series.append((d1.isoformat(), float(chain)))
         if curve is not None:
             curve.append({'date': d1.isoformat(), 'return_pct': round(float((chain - 1) * 100), 4)})
         if step_flows:
@@ -262,6 +265,8 @@ def evaluate(history: History, start: date, end: date, *, detailed=False, includ
         result['warnings'].append('XIRR не рассчитан: денежные потоки не имеют единственного обнаруженного корня.')
     if (end-start).days < 30:
         result['warnings'].append('Годовая XIRR за период короче 30 дней может быть нестабильной.')
+    if series is not None:
+        result['return_series'] = series
     result['status'] = 'ok'
     return result
 

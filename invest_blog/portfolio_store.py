@@ -210,6 +210,21 @@ class PortfolioStore:
             row = db.execute('SELECT MAX(day) AS day FROM portfolio_snapshots').fetchone()
         return row['day'] if row else None
 
+    def dividend_positions(self, account_ids):
+        placeholders = ','.join('?' for _ in account_ids)
+        with self.connect() as db:
+            latest = db.execute(f'''SELECT MAX(day) FROM portfolio_snapshots
+                WHERE account_id IN ({placeholders})''', account_ids).fetchone()[0]
+            if not latest:
+                return None, []
+            rows = db.execute(f'''SELECT instrument_id, name, ticker FROM position_snapshots
+                WHERE day=? AND account_id IN ({placeholders}) AND CAST(quantity AS REAL)>0
+                  AND lower(kind) IN ('share', 'instrument_type_share', 'etf', 'instrument_type_etf')
+                ORDER BY instrument_id, account_id''', (latest, *account_ids)).fetchall()
+        positions = {row['instrument_id']: {'id': row['instrument_id'], 'name': row['name'],
+                                             'ticker': row['ticker']} for row in rows}
+        return latest, list(positions.values())
+
     def recent_topics(self, kind: str, limit=12) -> list[str]:
         with self.connect() as db:
             return [r['topic_key'] for r in db.execute('''SELECT topic_key FROM editorial_topics WHERE kind=?

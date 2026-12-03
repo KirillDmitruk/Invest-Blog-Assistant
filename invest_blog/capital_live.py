@@ -1,4 +1,4 @@
-"""Read-only broker totals and USD market references for known Walt assets."""
+"""Read-only broker totals and public USD quotes for tracked assets."""
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, DecimalException
 from pathlib import Path
@@ -10,7 +10,9 @@ from .tinvest import TInvest
 
 CRYPTO_IDS = {
     'BTC': 'bitcoin', 'ETH': 'ethereum', 'SOL': 'solana', 'BNB': 'binancecoin',
+    'XRP': 'ripple', 'HYPE': 'hyperliquid',
     'TRX': 'tron', 'XAUT': 'tether-gold', 'GRAM': 'the-open-network', 'LIT': 'lighter',
+    'PYTH': 'pyth-network', 'ASTER': 'aster-2', 'USDT': 'tether', 'USDC': 'usd-coin',
 }
 XSTOCK_IDS = {
     'SPYX': 'sp500-xstock', 'SPCXX': 'spacex-xstocks', 'MRVLX': 'marvell-xstock',
@@ -19,8 +21,11 @@ XSTOCK_IDS = {
     'TSLAX': 'tesla-xstock', 'KOX': 'coca-cola-xstock', 'JNJX': 'johnson-johnson-xstock',
     'XOMX': 'exxon-mobil-xstock', 'ANTX': 'anthropic-xstock',
 }
-WALT_QUOTE_IDS = {**CRYPTO_IDS, **XSTOCK_IDS}
-REFERENCE_SYMBOLS = {'walt_crypto': tuple(CRYPTO_IDS), 'walt_other': tuple(XSTOCK_IDS)}
+WALT_CRYPTO_TARGETS = {'BTC': 50, 'ETH': 20, 'BNB': 10, 'SOL': 5, 'TRX': 5, 'XRP': 5, 'HYPE': 5}
+WALT_PURCHASE_SYMBOLS = (*WALT_CRYPTO_TARGETS, *XSTOCK_IDS, 'XAUT')
+MARKET_QUOTE_IDS = {**CRYPTO_IDS, **XSTOCK_IDS}
+REFERENCE_SYMBOLS = {source: tuple(CRYPTO_IDS) for source in ('walt_crypto', 'binance', 'bybit')}
+REFERENCE_SYMBOLS['walt_other'] = tuple(XSTOCK_IDS)
 BROKER_FIELDS = {
     'total_rub': 'totalAmountPortfolio', 'bonds_rub': 'totalAmountBonds',
     'shares_rub': 'totalAmountShares', 'etf_rub': 'totalAmountEtf',
@@ -95,7 +100,7 @@ def broker_snapshot(token, account_ids, local_tz):
 
 
 def market_quotes(symbols, *, get=None, clock=None):
-    instruments = {symbol: WALT_QUOTE_IDS[symbol] for symbol in set(symbols) & WALT_QUOTE_IDS.keys()}
+    instruments = {symbol: MARKET_QUOTE_IDS[symbol] for symbol in set(symbols) & MARKET_QUOTE_IDS.keys()}
     if not instruments:
         return {}
     get = get or requests.get

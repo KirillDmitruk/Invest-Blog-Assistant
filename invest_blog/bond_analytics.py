@@ -11,8 +11,14 @@ from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 
-from .model import quotation, money
-from .posts import COUPON, DIVIDEND, REPAYMENT, DEPOSIT
+from .model import iso_dt, quotation, money
+from .posts import COUPON, DIVIDEND, REPAYMENT, DEPOSIT, operation_type
+from .tinvest import TInvestError
+
+
+PAYOUT_TYPES = {kind: category for category, kinds in (
+    ('coupons', COUPON), ('dividends', DIVIDEND), ('repayments', REPAYMENT)
+) for kind in kinds}
 
 
 def add_months(day: date, months: int) -> date:
@@ -42,13 +48,75 @@ def _coverage(intervals: list[tuple[date, date]], start: date, end: date) -> boo
     return cursor > end
 
 
-def monthly_cashflows(store, as_of: date) -> dict:
+def recent_payouts(store, account_ids, now, api=None):
+    """Return booked operations independently of the planned coupon schedule."""
+    today = now.date()
+    first = today - timedelta(days=6)
+    with store.connect() as db:
+        names = {row['instrument_id']: row['name'] for row in db.execute(
+            'SELECT instrument_id,name FROM instrument_details')}
+        for row in db.execute('''SELECT instrument_id,name FROM position_snapshots
+            WHERE day=(SELECT MAX(day) FROM position_snapshots)'''):
+            names[row['instrument_id']] = row['name']
+        saved = []
+        if account_ids and api is None:
+            placeholders = ','.join('?' for _ in account_ids)
+            saved = db.execute(f'''SELECT raw_json FROM broker_operations
+                WHERE account_id IN ({placeholders}) AND substr(executed_at,1,10) BETWEEN ? AND ?''',
+                (*account_ids, first.isoformat(), today.isoformat())).fetchall()
+    if api is None:
+        operations = [json.loads(row['raw_json']) for row in saved]
+    else:
+        operations = [op for aid in account_ids for op in api.operations(aid, first, today)]
+    events = []
+    totals = {key: defaultdict(Decimal) for key in PAYOUT_TYPES.values()}
+    for op in operations:
+        kind = operation_type(op)
+        category = PAYOUT_TYPES.get(kind)
+        if not category:
+            continue
+        stamp = iso_dt(op['date']).astimezone(now.tzinfo)
+        if not first <= stamp.date() <= today:
+            continue
+        payment = op.get('payment')
+        if not isinstance(payment, dict) or not payment.get('currency'):
+            if api is not None:
+                raise TInvestError('Брокер вернул выплату без суммы или валюты')
+            continue
+        amount, currency = money(payment)
+        if not amount.is_finite():
+            if api is not None:
+                raise TInvestError('Брокер вернул некорректную сумму выплаты')
+            continue
+        uid = op.get('instrumentUid') or op.get('figi')
+        name = names.get(uid) or op.get('name')
+        if not name and uid and api is not None:
+            try:
+                instrument = api.instrument(uid=op.get('instrumentUid') or '', figi=op.get('figi') or '')
+                name = names[uid] = instrument.name
+            except TInvestError:
+                name = names[uid] = uid
+        if stamp.date() == today:
+            totals[category][currency] += amount
+        events.append({'category': category, 'kind': kind, 'instrument_id': uid, 'name': name or uid or 'Бумага',
+                       'at': stamp.isoformat(), 'currency': currency, 'amount': _scalar(amount)})
+    events.sort(key=lambda event: event['at'], reverse=True)
+    return {'today': today.isoformat(), 'from': first.isoformat(), 'events': events,
+            'status': 'live' if api is not None else 'saved',
+            'checked_at': now.isoformat() if api is not None else None,
+            'today_totals': {key: {c: _scalar(value) for c, value in amounts.items()}
+                             for key, amounts in totals.items()}}
+
+
+def monthly_cashflows(store, as_of: date, *, account_ids=None, live=None) -> dict:
     """Show 12 calendar months ending this month; partial/unknown periods are explicit."""
     first = add_months(month_floor(as_of), -11)
     with store.connect() as db:
-        accounts = [r[0] for r in db.execute('SELECT DISTINCT account_id FROM portfolio_snapshots WHERE day=?', (as_of.isoformat(),))]
+        accounts = account_ids if account_ids is not None else [r[0] for r in db.execute(
+            'SELECT DISTINCT account_id FROM portfolio_snapshots WHERE day=?', (as_of.isoformat(),))]
         placeholders = ','.join('?' for _ in accounts)
-        rows = (db.execute(f'''SELECT substr(executed_at,1,7) month,kind,currency,amount,instrument_id
+        rows = (db.execute(f'''SELECT substr(executed_at,1,10) day,substr(executed_at,1,7) month,
+            kind,currency,amount,instrument_id
             FROM broker_operations WHERE substr(executed_at,1,10)>=? AND substr(executed_at,1,10)<=?
             AND account_id IN ({placeholders})''',
             (first.isoformat(), as_of.isoformat(), *accounts)).fetchall() if accounts else [])
@@ -59,15 +127,28 @@ def monthly_cashflows(store, as_of: date) -> dict:
         coverage = defaultdict(list)
         for r in db.execute('SELECT account_id,first_day,last_day FROM operation_import_ranges'):
             coverage[r['account_id']].append((date.fromisoformat(r['first_day']), date.fromisoformat(r['last_day'])))
+    if accounts and live and live['status'] == 'live':
+        live_from = live['from']
+        rows = [row for row in rows if row['day'] < live_from or row['kind'] not in PAYOUT_TYPES]
+        rows.extend({'month': event['at'][:7], 'kind': event['kind'],
+                     'currency': event['currency'], 'amount': str(event['amount']),
+                     'instrument_id': event['instrument_id']}
+                    for event in live['events'])
+        for account in accounts:
+            coverage[account].append((date.fromisoformat(live_from), as_of))
     kinds = {'coupons':COUPON, 'dividends':DIVIDEND, 'repayments':REPAYMENT, 'deposits':DEPOSIT}
     grouped = defaultdict(lambda: defaultdict(lambda: defaultdict(Decimal)))
     coupon_payers = defaultdict(Decimal)
+    recent_payers = {key: defaultdict(Decimal) for key in ('coupons', 'dividends')}
+    latest_month = as_of.strftime('%Y-%m')
     for op in rows:
         if op['kind'] in COUPON and op['instrument_id']:
             coupon_payers[(op['instrument_id'], op['currency'])] += Decimal(op['amount'])
         for category, operation_types in kinds.items():
             if op['kind'] in operation_types:
                 grouped[op['month']][category][op['currency']] += Decimal(op['amount'])
+                if category in recent_payers and op['month'] == latest_month and op['instrument_id']:
+                    recent_payers[category][(op['instrument_id'], op['currency'])] += Decimal(op['amount'])
                 break
     months = []
     for offset in range(12):
@@ -80,9 +161,15 @@ def monthly_cashflows(store, as_of: date) -> dict:
                   for category in kinds}
         months.append({'month':month,'status':status,**values})
     payers = sorted(coupon_payers.items(),key=lambda x: abs(x[1]), reverse=True)
+    recent_sources = {
+        key: [{'name': names.get(uid, uid), 'currency': currency, 'amount': _scalar(amount)}
+              for (uid, currency), amount in sorted(values.items(), key=lambda x: -abs(x[1]))[:5]]
+        for key, values in recent_payers.items()
+    }
     return {'months':months,
             'top_coupon_sources':[{'id':uid,'name':names.get(uid,uid),'currency':currency,
                                     'amount':_scalar(amount)} for (uid,currency),amount in payers[:15]],
+            'latest_sources': recent_sources,
             'coverage_note': 'Значение 0 подтверждено только для полностью загруженных периодов. Текущий месяц неполный.'}
 
 

@@ -5,6 +5,7 @@ import requests
 from cryptography.fernet import Fernet
 from .walt_agent import protect
 from .demo_snapshot import encrypted_snapshot
+from .demo_notifications import walt_closed_stats
 
 REPO='KirillDmitruk/Invest-Blog-Assistant'
 
@@ -21,6 +22,7 @@ class PaperDashboard:
                 raw=encrypted_snapshot(self.session,'automation/paper-perps-state','paper-state.enc',force)
                 state=json.loads(Fernet(key).decrypt(raw))
                 if state.get('mode')!='paper' or state.get('initial_balance')!='10000':raise ValueError
+                state['closed_stats'] = walt_closed_stats(state)
                 self.checked=time.time();self.cached={'configured':True,'mode':'paper','state':state,'fetched_at':self.checked}
                 return {**self.cached,'sync':'ok'}
             except Exception:
