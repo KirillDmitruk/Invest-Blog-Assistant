@@ -766,14 +766,18 @@ const capitalClasses={shares:'Акции и фонды акций',bonds:'Обл
 function renderCapitalHistory(){
  const a=state.overview,c=state.capital;
  if(!c)return;
- el('historyYear').textContent='Динамика за '+c.from.slice(0,4)+' год';
- const days=[];
- for(let stamp=Date.parse(c.from);stamp<=Date.parse(c.to);stamp+=86400000)
-   days.push(new Date(stamp).toISOString().slice(0,10));
- const explain=el('historyWarnings');explain.replaceChildren();
+ const historyStart='2026-11-25';
  if(el('historyScope').value==='tinvest'){
-  const actual=new Map((a?.history||[]).filter(x=>x.day>=c.from&&x.day<=c.as_of).map(x=>[x.day,x.total]));
-  const predicted=new Map((a?.history_estimated||[]).filter(x=>x.day>=c.from&&x.day<=c.as_of).map(x=>[x.day,x.total]));
+  const inPeriod=row=>row.day>=historyStart&&row.day<=c.as_of;
+  const actual=new Map((a?.history||[]).filter(inPeriod).map(x=>[x.day,x.total]));
+  const predicted=new Map((a?.history_estimated||[]).filter(inPeriod).map(x=>[x.day,x.total]));
+  const dates=[...actual.keys(),...predicted.keys()].sort();
+  const first=dates[0],last=dates.at(-1),days=[];
+  if(first){
+   for(let stamp=Date.parse(first);stamp<=Date.parse(last);stamp+=86400000)
+     days.push(new Date(stamp).toISOString().slice(0,10));
+  }
+  el('historyYear').textContent=first?'Динамика с '+shortDate(first)+'.'+first.slice(0,4):'Динамика капитала';
   const firstActual = [...actual.keys()].sort()[0];
   const estimatedValues=days.map((day,i)=>predicted.get(day)??
      (day===firstActual&&predicted.has(days[i-1])?actual.get(day):null));
@@ -785,7 +789,7 @@ function renderCapitalHistory(){
   if(!predicted.size)explain.append(alertNode('Для этого года доступны только сохранённые снимки.'));
   return;
  }
- const actual=new Map(c.history.filter(row=>row.day>='2026-11-25')
+ const actual=new Map(c.history.filter(row=>row.day>=historyStart)
    .map(row=>[row.day,Number(row.total)]));
  const snapshotDays=[...actual.keys()].sort();
  const first=snapshotDays[0];
