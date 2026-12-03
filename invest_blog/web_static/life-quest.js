@@ -4,6 +4,7 @@
     english: { name: 'Английский', color: '#8bbaff', tasks: [['read', 'Чтение'], ['speak', 'Разговор'], ['write', 'Письмо'], ['listen', 'Аудирование']] },
     personal: { name: 'Личная жизнь', color: '#ffa6c8', tasks: [['practice', 'Шаг к цели']] },
     work: { name: 'Работа', color: '#b8a1ff', tasks: [['practice', 'Шаг к цели']] },
+    finance: { name: 'Финансы', color: '#ffd18b', tasks: [['practice', 'Шаг к цели']] },
     hobby: { name: 'Хобби', color: '#70dfbd', tasks: [['practice', 'Практика']] },
   };
   const key = 'content-hub:life-quest:v1';
@@ -36,13 +37,15 @@
     return monday.toISOString().slice(0, 10);
   }
   function xp(entry) {
-    if (entry.kind === 'skip') return 0;
+    if (entry.kind === 'skip' || entry.kind.startsWith('skip:')) return -8;
+    if (entry.kind === 'quest') return 20;
     if (entry.kind === 'charge') return entry.count * 4;
     if (entry.kind === 'cindy') return 12 + Math.min(entry.count, 10) * 2;
     return 12;
   }
   function taskName(entry) {
-    return skills[entry.skill].tasks.find(([id]) => id === entry.kind)?.[1] || 'Пропуск';
+    if (entry.kind.startsWith('skip:')) return 'Пропуск · ' + skills[entry.skill].tasks.find(([id]) => id === entry.kind.slice(5))[1];
+    return entry.kind === 'quest' ? entry.title : skills[entry.skill].tasks.find(([id]) => id === entry.kind)?.[1] || 'Пропуск';
   }
   function render() {
     const cards = el('questSkills'), journal = el('questJournal');
@@ -50,7 +53,8 @@
     journal.replaceChildren();
     let upgrades = 0;
     for (const [id, info] of Object.entries(skills)) {
-      const total = entries.filter(row => row.skill === id).reduce((sum, row) => sum + xp(row), 0);
+      const total = [...entries].sort((a,b) => a.day.localeCompare(b.day)).filter(row => row.skill === id)
+        .reduce((sum, row) => Math.max(0, sum + xp(row)), 0);
       const levels = Math.floor(total / 60);
       upgrades += levels;
       const card = txt('div', '');
@@ -65,8 +69,9 @@
         const breakdown = txt('details', '');
         breakdown.append(txt('summary', 'Четыре навыка'));
         for (const [task, label] of info.tasks) {
-          const points = entries.filter(row => row.skill === id && row.kind === task)
-            .reduce((sum, row) => sum + xp(row), 0);
+          const points = [...entries].sort((a,b) => a.day.localeCompare(b.day))
+            .filter(row => row.skill === id && (row.kind === task || row.kind === 'skip:' + task))
+            .reduce((sum, row) => Math.max(0, sum + xp(row)), 0);
           breakdown.append(txt('span', label + ' · ур. ' + (Math.floor(points / 60) + 1) + ' · ' + points % 60 + '/60 XP'));
         }
         card.append(breakdown);
@@ -89,10 +94,11 @@
         }
       };
       item.append(txt('strong', row.day.split('-').reverse().join('.') + ' · ' + skills[row.skill].name),
-        txt('p', taskName(row) + detail + ' · +' + xp(row) + ' XP'), remove);
+        txt('p', taskName(row) + detail + ' · ' + (xp(row)>=0?'+':'') + xp(row) + ' XP'), remove);
       if (row.note) item.append(txt('p', row.note));
       journal.append(item);
     }
+    renderTasks();
     const rounds = entries.filter(row => row.kind === 'cindy').map(row => row.count);
     el('questRecord').textContent = rounds.length ? 'Личный рекорд Синди · ' + Math.max(...rounds) + ' кругов' : '';
   }
@@ -107,7 +113,9 @@
     el('questCountLabel').textContent = charge ? 'Сколько утр с зарядкой (0–7)' : 'Полных кругов · 5 подтягиваний, 10 отжиманий, 15 приседаний';
   }
   function updateTasks() {
-    kind.replaceChildren(...[...skills[skill.value].tasks, ['skip', 'Пропуск']]
+    const tasks = skills[skill.value].tasks;
+    const skips = skill.value === 'english' ? tasks.map(([id,label]) => ['skip:' + id, 'Пропуск · ' + label]) : [['skip', 'Пропуск']];
+    kind.replaceChildren(...[...tasks, ...skips]
       .map(([id, label]) => new Option(label, id)));
     updateCount();
   }
@@ -123,11 +131,51 @@
       count: count.disabled ? 0 : count.valueAsNumber, note: note.value.trim() };
     const next = weekly ? entries.filter(entry => entry.kind !== row.kind || entry.day !== row.day) : [...entries];
     if (save([...next, row])) {
-      status.textContent = weekly ? 'Итог недели сохранён · ' + xp(row) + ' XP за неделю.' : 'Записано · +' + xp(row) + ' XP.';
+      status.textContent = weekly ? 'Итог недели сохранён · ' + xp(row) + ' XP за неделю.' : 'Записано · ' + (xp(row)>=0?'+':'') + xp(row) + ' XP.';
       note.value = '';
       count.value = '';
     }
   };
+  const week = weekStart(today);
+  const weekKey = key + ':weekly';
+  const weekStatus = el('questWeekStatus'), retry = el('questRetry');
+  let tasks = [];
+  function renderTasks() {
+    const host = el('questTasks');
+    host.replaceChildren();
+    tasks.forEach(({ skill: id, title }, index) => {
+      const row = txt('div', '');
+      row.className = 'quest-entry';
+      const done = entries.some(entry => entry.quest === week + ':' + index);
+      const button = txt('button', done ? 'Выполнено' : 'Выполнить · +20 XP');
+      button.type = 'button';
+      button.disabled = done;
+      button.onclick = () => save([...entries, { skill:id, kind:'quest', day:today, title, quest:week+':'+index }]);
+      row.append(txt('strong', skills[id].name), txt('p', title), button);
+      host.append(row);
+    });
+  }
+  async function loadTasks() {
+    retry.hidden = true;
+    weekStatus.textContent = 'Готовим задания недели…';
+    try {
+      const cached = JSON.parse(localStorage.getItem(weekKey) || 'null');
+      if (cached?.week === week) {
+        tasks = cached.tasks;
+      } else {
+        const response = await editorRequest('/api/life-quest/weekly', 'POST', { week });
+        tasks = response.tasks;
+        localStorage.setItem(weekKey, JSON.stringify({ week, tasks }));
+      }
+      weekStatus.textContent = 'Неделя с ' + week.split('-').reverse().join('.');
+      renderTasks();
+    } catch {
+      weekStatus.textContent = 'Задания недоступны. Проверь, что локальная модель Ollama запущена.';
+      retry.hidden = false;
+    }
+  }
+  retry.onclick = loadTasks;
   updateTasks();
   render();
+  loadTasks();
 })();

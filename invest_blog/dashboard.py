@@ -97,6 +97,8 @@ def create_app(db_path: Path, bond_target: float = 0.60, max_position: float = 0
         if origin and origin.rstrip('/') != str(request.base_url).rstrip('/'):
             raise HTTPException(status_code=403, detail='Запрос не со страницы приложения')
 
+    from .life_quest import register_life_quest_routes
+    register_life_quest_routes(app, require_editor)
     from .iis_routes import register_iis_routes
     register_iis_routes(app, db_path, require_editor)
     from .editor_tools import register_editor_tools

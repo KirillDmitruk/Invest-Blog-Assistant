@@ -25,3 +25,13 @@
 .quest-entry p { white-space: pre-wrap; margin: 5px 0; }
 .quest-entry button { margin-left: 8px; }
 @media (max-width: 720px) { .quest-columns { grid-template-columns: 1fr; } }
+
+@media (min-width: 860px) {
+  .quest { grid-template-columns: minmax(210px, 1fr) 2fr; }
+  .quest-hero { justify-content: center; flex-direction: column; text-align: center; }
+  .quest-skills { align-content: center; }
+  .quest-week, .quest-columns, .quest > details { grid-column: 1 / -1; }
+}
+@media (max-width: 620px) { .quest-columns { grid-template-columns: 1fr; } }
+#questTasks { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 12px; }
+#questTasks .quest-entry { border: 1px solid #495275; border-radius: 12px; padding: 14px; background: #222b46; }
