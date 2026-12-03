@@ -332,22 +332,24 @@
     const styles=capitalMode==='markets'?Object.fromEntries(
       Object.entries(data.markets).map(([key,label])=>[key,[label,marketColors[key]]])):capitalStyles;
     const visible=Object.entries(styles).filter(([key])=>groups.has(key));
-    const positive=visible.reduce((sum,[key])=>sum+Math.max(0,groups.get(key).rubles),0);
-    const ready=totalRub!==null&&positive>0;
-    const negative=visible.some(([key])=>groups.get(key).rubles<0);
+    const chartGroups=capitalMode==='markets'?visible.filter(([key])=>Object.hasOwn(goals,key)):visible;
+    const positive=chartGroups.reduce((sum,[key])=>sum+Math.max(0,groups.get(key).rubles),0);
+    const ready=capitalMode==='markets'?targetTotal>0:totalRub!==null&&positive>0;
+    const negative=chartGroups.some(([key])=>groups.get(key).rubles<0);
     const slices=[];
     let offset=0;
-    el('capitalDonutLabel').textContent='В портфеле';
-    el('capitalDonutTotal').textContent=totalRub===null?'—':rub(Number(totalRub));
-    const dollarValues=visible.flatMap(([key])=>groups.get(key).rows.map(allocationUsd));
+    el('capitalDonutLabel').textContent=capitalMode==='markets'?'Четыре сектора':'В портфеле';
+    const chartTotal=capitalMode==='markets'?(ready?targetTotal:null):totalRub;
+    el('capitalDonutTotal').textContent=chartTotal===null?'—':rub(Number(chartTotal));
+    const dollarValues=chartGroups.flatMap(([key])=>groups.get(key).rows.map(allocationUsd));
     el('capitalDonutUsd').textContent=dollarValues.length&&dollarValues.every(value=>value!=null)
       ?usd(dollarValues.reduce((sum,value)=>sum+value,0)):'— $';
     el('capitalChartNote').textContent=!ready?'Доли появятся, когда будет доступна общая оценка.':
       negative?'Диаграмма показывает положительные остатки. Отрицательные суммы видны в разбивке.':'';
-    if(showGoals&&ready)el('capitalChartNote').append(
-      ' Факт и план сравниваются внутри четырёх целевых сегментов.');
+    if(capitalMode==='markets'&&ready)el('capitalChartNote').append(
+      ' Доли рассчитаны по четырём секторам.');
     for(const [key,[label,color]] of visible){
-      const group=groups.get(key),share=ready&&group.rubles>=0?group.rubles/positive:0;
+      const group=groups.get(key),share=ready&&group.rubles>=0&&(capitalMode!=='markets'||Object.hasOwn(goals,key))?group.rubles/positive:0;
       if(share>0){
         const end=offset+share*100;
         slices.push(color+' '+offset+'% '+end+'%');offset=end;
@@ -372,8 +374,7 @@
       if(showGoals&&Object.hasOwn(goals,key)){
         const actual=targetTotal>0?100*group.rubles/targetTotal:null;
         const percent=number=>number.toLocaleString('ru-RU',{maximumFractionDigits:1})+'%';
-        percentages.append(txt('span',totalRub>0?'Весь капитал '+percent(100*group.rubles/totalRub):'Весь капитал —'));
-        percentages.append(txt('span','Доля сегмента '+(actual==null?'—':percent(actual))+' · цель '+goals[key]+'%'));
+        percentages.append(txt('span','Факт '+(actual==null?'—':percent(actual))+' · цель '+goals[key]+'%'));
         if(actual!=null){
           const difference=actual-goals[key];
           const rubDifference=group.rubles-targetTotal*goals[key]/100;
