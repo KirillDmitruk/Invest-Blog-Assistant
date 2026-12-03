@@ -434,7 +434,7 @@
     const targets=[
       ['BTC','Bitcoin','#f5ad48'],['ETH','Ethereum','#a69bff'],
       ['BNB','BNB','#f3db69'],['SOL','Solana','#5bdfbb'],
-      ['TRX','TRON','#ff778b'],['XRP','XRP','#69aaff'],['HYPE','Hyperliquid','#80e6ef'],['other','Остальные монеты','#ee91cd']
+      ['TRX','TRON','#ff778b'],['XRP','XRP','#69aaff'],['HYPE','Hyperliquid','#80e6ef'],['GRAM','Gram','#9b9eff'],['other','Остальные монеты','#ee91cd']
     ];
     const values=new Map(targets.map(([symbol])=>[symbol,0]));
     let missing=0;
@@ -466,7 +466,7 @@
       item.style.setProperty('--capital-accent',color);
       const formatted=total>0?share.toLocaleString('ru-RU',{maximumFractionDigits:1})+'%':'—';
       const displayLabel=symbol==='other'||label===symbol?label:label+' '+'·'+' '+symbol;
-      item.append(txt('span',displayLabel),txt('strong',usd(value)),txt('small',formatted+' · цель '+target+'%'));
+      item.append(txt('span',displayLabel),txt('strong',usd(value)),txt('small',formatted+' · цель '+target.toLocaleString('ru-RU',{maximumFractionDigits:3})+'%'));
       legend.append(item);
     }
     el('waltCryptoTotal').textContent=usd(total);

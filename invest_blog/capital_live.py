@@ -21,7 +21,11 @@ XSTOCK_IDS = {
     'TSLAX': 'tesla-xstock', 'KOX': 'coca-cola-xstock', 'JNJX': 'johnson-johnson-xstock',
     'XOMX': 'exxon-mobil-xstock', 'ANTX': 'anthropic-xstock',
 }
-WALT_CRYPTO_TARGETS = {'BTC': 50, 'ETH': 20, 'BNB': 10, 'SOL': 5, 'TRX': 5, 'XRP': 5, 'HYPE': 5}
+WALT_CRYPTO_TARGETS = {
+    'BTC': 48.75, 'ETH': 19.5, 'BNB': 9.75,
+    'SOL': 4.875, 'TRX': 4.875, 'XRP': 4.875, 'HYPE': 4.875,
+    'GRAM': 2.5,
+}
 WALT_PURCHASE_SYMBOLS = (*WALT_CRYPTO_TARGETS, *XSTOCK_IDS, 'XAUT')
 MARKET_QUOTE_IDS = {**CRYPTO_IDS, **XSTOCK_IDS}
 REFERENCE_SYMBOLS = {source: tuple(CRYPTO_IDS) for source in ('walt_crypto', 'binance', 'bybit')}
