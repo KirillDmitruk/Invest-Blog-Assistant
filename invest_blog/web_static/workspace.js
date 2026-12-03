@@ -6,7 +6,7 @@
   tabs.className = 'workspace-tabs'; tabs.setAttribute('aria-label', 'Подразделы');
   document.querySelector('.top').after(tabs);
   const groups = [
-    ['home', '⌂ Главная', ['home']],
+    ['home', '⌂ Главная', ['home', 'tech']],
     ['analytics', '◫ Аналитика', ['performance']],
     ['portfolio', '▤ Портфель', ['assets', 'walt', 'bonds', 'risk', 'iis']],
     ['cashflow', '▦ Денежные потоки', ['income', 'calendar']],
@@ -46,7 +46,7 @@
   const originalShowPage = showPage;
   showPage = function(page) {
     if(page==='overview')page='assets';
-    if(['editorial','desk','content','tech','creator'].includes(page))page='home';
+    if(['editorial','desk','content','creator'].includes(page))page='home';
     if(['strategy','goals','allocation'].includes(page))page='assets';
     if(page==='berkshire')el('berkshireAnalytics').open=true;
     if(page==='benchmark'||page==='berkshire')page='performance';
@@ -57,7 +57,7 @@
     originalShowPage(page);
     const group=groups.find(g=>g[2].includes(page)); document.body.dataset.workspace=group[0];tabs.replaceChildren();
     for(const [key,b] of primary) {b.classList.toggle('active',key===group[0]);if(key===group[0])b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
-    if(group[2].length>1) for(const target of group[2]) {
+    if(group[0]!=='home'&&group[2].length>1) for(const target of group[2]) {
       const b=buttons.get(target);if(!b)continue;
       if(labels[target])b.textContent=labels[target];
       b.classList.toggle('active',target===page);

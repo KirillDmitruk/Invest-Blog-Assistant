@@ -1,0 +1,133 @@
+(() => {
+  const skills = {
+    sport: { name: 'Спорт', color: '#ffc481', tasks: [['cindy', 'Синди'], ['charge', 'Зарядка за неделю'], ['practice', 'Тренировка']] },
+    english: { name: 'Английский', color: '#8bbaff', tasks: [['read', 'Чтение'], ['speak', 'Разговор'], ['write', 'Письмо'], ['listen', 'Аудирование']] },
+    personal: { name: 'Личная жизнь', color: '#ffa6c8', tasks: [['practice', 'Шаг к цели']] },
+    work: { name: 'Работа', color: '#b8a1ff', tasks: [['practice', 'Шаг к цели']] },
+    hobby: { name: 'Хобби', color: '#70dfbd', tasks: [['practice', 'Практика']] },
+  };
+  const key = 'content-hub:life-quest:v1';
+  const skill = el('questSkill'), kind = el('questKind'), date = el('questDate');
+  const count = el('questCount'), note = el('questNote'), status = el('questStatus');
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(new Date());
+  let entries = [];
+  try {
+    entries = JSON.parse(localStorage.getItem(key) || '[]');
+    if (!Array.isArray(entries)) throw new Error();
+  } catch {
+    status.textContent = 'Не удалось прочитать журнал.';
+    el('questForm').querySelector('button').disabled = true;
+    return;
+  }
+  function save(next) {
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      status.textContent = 'Браузер не смог сохранить запись.';
+      return false;
+    }
+    entries = next;
+    render();
+    return true;
+  }
+  function weekStart(day) {
+    const monday = new Date(day + 'T00:00:00Z');
+    monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+    return monday.toISOString().slice(0, 10);
+  }
+  function xp(entry) {
+    if (entry.kind === 'skip') return 0;
+    if (entry.kind === 'charge') return entry.count * 4;
+    if (entry.kind === 'cindy') return 12 + Math.min(entry.count, 10) * 2;
+    return 12;
+  }
+  function taskName(entry) {
+    return skills[entry.skill].tasks.find(([id]) => id === entry.kind)?.[1] || 'Пропуск';
+  }
+  function render() {
+    const cards = el('questSkills'), journal = el('questJournal');
+    cards.replaceChildren();
+    journal.replaceChildren();
+    let upgrades = 0;
+    for (const [id, info] of Object.entries(skills)) {
+      const total = entries.filter(row => row.skill === id).reduce((sum, row) => sum + xp(row), 0);
+      const levels = Math.floor(total / 60);
+      upgrades += levels;
+      const card = txt('div', '');
+      card.className = 'quest-skill';
+      card.style.setProperty('--skill', info.color);
+      const progress = document.createElement('progress');
+      progress.max = 60;
+      progress.value = total % 60;
+      progress.setAttribute('aria-label', info.name + ' · опыт до следующего уровня');
+      card.append(txt('strong', info.name), txt('span', 'Ур. ' + (levels + 1) + ' · ' + total % 60 + '/60 XP'), progress);
+      if (id === 'english') {
+        const breakdown = txt('details', '');
+        breakdown.append(txt('summary', 'Четыре навыка'));
+        for (const [task, label] of info.tasks) {
+          const points = entries.filter(row => row.skill === id && row.kind === task)
+            .reduce((sum, row) => sum + xp(row), 0);
+          breakdown.append(txt('span', label + ' · ур. ' + (Math.floor(points / 60) + 1) + ' · ' + points % 60 + '/60 XP'));
+        }
+        card.append(breakdown);
+      }
+      cards.append(card);
+    }
+    el('questLevel').textContent = 'Уровень ' + (Math.floor(upgrades / 3) + 1);
+    el('questNext').textContent = 'Повышения навыков до следующего уровня · ' + upgrades % 3 + '/3';
+    if (!entries.length) journal.append(txt('p', 'Здесь появятся твои достижения.'));
+    for (const row of [...entries].reverse().sort((a, b) => b.day.localeCompare(a.day))) {
+      const item = txt('div', '');
+      item.className = 'quest-entry';
+      const detail = row.kind === 'cindy' ? ' · кругов ' + row.count :
+        row.kind === 'charge' ? ' · утр ' + row.count + '/7' : '';
+      const remove = txt('button', 'Удалить');
+      remove.type = 'button';
+      remove.onclick = () => {
+        if (window.confirm('Удалить запись и пересчитать опыт?') && save(entries.filter(entry => entry !== row))) {
+          status.textContent = 'Запись удалена, опыт пересчитан.';
+        }
+      };
+      item.append(txt('strong', row.day.split('-').reverse().join('.') + ' · ' + skills[row.skill].name),
+        txt('p', taskName(row) + detail + ' · +' + xp(row) + ' XP'), remove);
+      if (row.note) item.append(txt('p', row.note));
+      journal.append(item);
+    }
+    const rounds = entries.filter(row => row.kind === 'cindy').map(row => row.count);
+    el('questRecord').textContent = rounds.length ? 'Личный рекорд Синди · ' + Math.max(...rounds) + ' кругов' : '';
+  }
+  function updateCount() {
+    const charge = kind.value === 'charge', cindy = kind.value === 'cindy';
+    el('questCountField').hidden = !(charge || cindy);
+    count.disabled = !(charge || cindy);
+    count.required = !count.disabled;
+    count.min = cindy ? 1 : 0;
+    count.max = cindy ? 500 : 7;
+    count.value = '';
+    el('questCountLabel').textContent = charge ? 'Сколько утр с зарядкой (0–7)' : 'Полных кругов · 5 подтягиваний, 10 отжиманий, 15 приседаний';
+  }
+  function updateTasks() {
+    kind.replaceChildren(...[...skills[skill.value].tasks, ['skip', 'Пропуск']]
+      .map(([id, label]) => new Option(label, id)));
+    updateCount();
+  }
+  skill.replaceChildren(...Object.entries(skills).map(([id, info]) => new Option(info.name, id)));
+  skill.onchange = updateTasks;
+  kind.onchange = updateCount;
+  date.value = today;
+  date.max = today;
+  el('questForm').onsubmit = event => {
+    event.preventDefault();
+    const weekly = kind.value === 'charge';
+    const row = { skill: skill.value, kind: kind.value, day: weekly ? weekStart(date.value) : date.value,
+      count: count.disabled ? 0 : count.valueAsNumber, note: note.value.trim() };
+    const next = weekly ? entries.filter(entry => entry.kind !== row.kind || entry.day !== row.day) : [...entries];
+    if (save([...next, row])) {
+      status.textContent = weekly ? 'Итог недели сохранён · ' + xp(row) + ' XP за неделю.' : 'Записано · +' + xp(row) + ' XP.';
+      note.value = '';
+      count.value = '';
+    }
+  };
+  updateTasks();
+  render();
+})();

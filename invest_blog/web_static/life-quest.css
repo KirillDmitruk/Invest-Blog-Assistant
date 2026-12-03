@@ -1,0 +1,27 @@
+.quest { --quest-gold: #ffd18b; display: grid; gap: 20px; }
+.quest-hero {
+  display: flex; align-items: center; gap: 20px; padding: 20px;
+  border: 1px solid #6a5687; border-radius: 16px;
+  background: linear-gradient(120deg, #332650, #182f44);
+}
+.quest-hero h2, .quest-hero p { margin: 0 0 6px; }
+.quest-hero strong { color: var(--quest-gold); font-size: 1.6rem; }
+.quest-avatar {
+  display: grid; place-items: center; width: 76px; aspect-ratio: 1;
+  border-radius: 22px; background: #472e61; color: var(--quest-gold); font-size: 2rem;
+}
+.quest-skills { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
+.quest-skill { border: 1px solid var(--line); border-top: 3px solid var(--skill); padding: 12px; border-radius: 12px; }
+.quest-skill span, .quest-skill progress { display: block; margin-top: 8px; }
+.quest-skill progress { width: 100%; accent-color: var(--skill); }
+.quest-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.quest-columns h3 { margin-bottom: 8px; }
+.quest form h3, .quest-wide { grid-column: 1 / -1; }
+.quest input, .quest select, .quest textarea { box-sizing: border-box; width: 100%; }
+.quest textarea { font: inherit; background: #0c1d2c; border: 1px solid #365269; border-radius: 8px; padding: 9px; color: inherit; }
+.quest [hidden] { display: none; }
+#questJournal { max-height: 310px; overflow: auto; }
+.quest-entry { border-bottom: 1px solid var(--line); padding: 9px 0; overflow-wrap: anywhere; }
+.quest-entry p { white-space: pre-wrap; margin: 5px 0; }
+.quest-entry button { margin-left: 8px; }
+@media (max-width: 720px) { .quest-columns { grid-template-columns: 1fr; } }

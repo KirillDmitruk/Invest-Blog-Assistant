@@ -70,7 +70,7 @@
 </style>
 <link rel="stylesheet" href="/static/hub-theme.css">
 <link rel="stylesheet" href="/static/assets.css?v=portfolio-chart-ux">
-<link rel="stylesheet" href="/static/daily-calendar.css?v=20261123-1"></head>
+<link rel="stylesheet" href="/static/daily-calendar.css?v=20261123-1"><link rel="stylesheet" href="/static/life-quest.css"></head>
 <body>
 <div class="shell">
 <aside class="sidebar">
@@ -99,14 +99,32 @@
 <header class="top"><div><div class="eyebrow">Long-term investing / портфель</div><h1 id="pageTitle">Обзор портфеля</h1><p class="desc" id="pageDesc">Долгосрочная структура, фактический денежный поток и ожидаемые выплаты</p></div><span class="status"><i class="dot"></i><span id="status">Ожидаем данные</span></span></header>
 <div id="fatal" class="alert warning" style="display:none"></div>
 <section class="section active" id="page-home">
- <div class="hub-welcome"><h2>Твои проекты</h2><p class="hint">Выбери направление. Черновики и данные проектов хранятся раздельно.</p></div>
+ <div class="hub-welcome"><h2>Проекты</h2></div>
  <div class="hub-projects">
-  <button class="hub-project" type="button" data-target="iis"><strong>◎ ИИС · долгосрочный портфель</strong><span>20% акции · 70% облигации · 10% золото. Состав, компании и понятный план действий</span><em>Разобрать портфель →</em></button>
   <button class="hub-project" type="button" data-target="overview"><strong>◈ Инвестиции</strong><span>Состав портфеля, доходность и денежные потоки</span><em>Перейти к аналитике →</em></button>
   <button class="hub-project" type="button" data-target="tech"><strong>⚙ Tech &amp; Gadgets</strong><span>Технологический блог, собственные проекты и отдельная редакторская очередь</span><em>Открыть редактор →</em></button>
-  <button class="hub-project" type="button" data-target="trading"><strong>◈ Т-инвестиции демо</strong><span>Виртуальные фьючерсы, статистика и журнал решений</span><em>Открыть лабораторию →</em></button>
  </div>
- <div class="note">Аналитика, новости и единая редакционная очередь. Создавай материалы, проверяй текст и управляй публикацией из одного пространства.</div>
+  <section class="quest card" aria-labelledby="questTitle">
+  <header class="quest-hero">
+   <div class="quest-avatar" aria-hidden="true">⚔</div>
+   <div><h2 id="questTitle">Жизнь как игра</h2><strong id="questLevel"></strong><p id="questNext"></p></div>
+  </header>
+  <div id="questSkills" class="quest-skills"></div>
+  <div class="quest-columns">
+   <form id="questForm" class="goal-form">
+    <h3>Записать достижение</h3>
+    <label>Навык<select id="questSkill"></select></label>
+    <label>Дата<input id="questDate" type="date" required></label>
+    <label>Задание<select id="questKind"></select></label>
+    <label id="questCountField" hidden><span id="questCountLabel"></span><input id="questCount" type="number" step="1" min="0"></label>
+    <label class="quest-wide">Заметка<textarea id="questNote" rows="2" maxlength="500" placeholder="Что получилось или что помешало"></textarea></label>
+    <div class="goal-actions"><button type="submit">Записать</button></div>
+    <p id="questStatus" class="hint quest-wide" role="status"></p>
+   </form>
+   <div><h3>Журнал</h3><div id="questJournal"></div><p id="questRecord" class="hint"></p></div>
+  </div>
+  <details><summary>Как начисляется опыт</summary><p class="hint">Обычная практика — 12 XP. Синди — 12 XP и ещё 2 за круг, до 20 дополнительных XP. Зарядка — 4 XP за утро, одной записью за неделю. Пропуск — 0 XP. Каждые 60 XP повышают навык. Каждые три повышения навыков дают уровень персонажа. Журнал хранится в этом браузере.</p></details>
+ </section>
 </section>
 <section class="section" id="page-tech">
  <div class="grid">
@@ -1695,4 +1713,4 @@ async function load(){try{
   }}
 window.addEventListener('load',load);
 setInterval(()=>{if(state.page==='placements')refreshPlacements()},60000);
-</script><script src="/static/assets.js?v=portfolio-chart-ux"></script><script src="/static/daily-calendar.js?v=20261123-1"></script><script src="/static/demo-equity.js?v=20261125-split"></script><script src="/static/demo-history.js?v=20261127-1"></script><script src="/static/trading.js?v=20261202-win-rate"></script><script src="/static/news-ui.js"></script><script src="/static/paper-perps.js?v=20261202-win-rate"></script><script src="/static/benchmarks.js?v=berkshire-tracking-20261202"></script><script src="/static/workspace.js?v=portfolio-income-layout"></script></body></html>
+</script><script src="/static/assets.js?v=portfolio-chart-ux"></script><script src="/static/daily-calendar.js?v=20261123-1"></script><script src="/static/demo-equity.js?v=20261125-split"></script><script src="/static/demo-history.js?v=20261127-1"></script><script src="/static/trading.js?v=20261202-win-rate"></script><script src="/static/news-ui.js"></script><script src="/static/paper-perps.js?v=20261202-win-rate"></script><script src="/static/benchmarks.js?v=berkshire-tracking-20261202"></script><script src="/static/workspace.js?v=life-quest"></script><script src="/static/life-quest.js"></script></body></html>
