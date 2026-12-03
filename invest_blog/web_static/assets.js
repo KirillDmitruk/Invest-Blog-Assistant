@@ -338,16 +338,15 @@
     const negative=chartGroups.some(([key])=>groups.get(key).rubles<0);
     const slices=[];
     let offset=0;
-    el('capitalDonutLabel').textContent=capitalMode==='markets'?'Четыре сектора':'В портфеле';
-    const chartTotal=capitalMode==='markets'?(ready?targetTotal:null):totalRub;
-    el('capitalDonutTotal').textContent=chartTotal===null?'—':rub(Number(chartTotal));
-    const dollarValues=chartGroups.flatMap(([key])=>groups.get(key).rows.map(allocationUsd));
+    el('capitalDonutLabel').textContent='Всего в портфеле';
+    el('capitalDonutTotal').textContent=totalRub===null?'—':rub(Number(totalRub));
+    const dollarValues=visible.flatMap(([key])=>groups.get(key).rows.map(allocationUsd));
     el('capitalDonutUsd').textContent=dollarValues.length&&dollarValues.every(value=>value!=null)
       ?usd(dollarValues.reduce((sum,value)=>sum+value,0)):'— $';
     el('capitalChartNote').textContent=!ready?'Доли появятся, когда будет доступна общая оценка.':
       negative?'Диаграмма показывает положительные остатки. Отрицательные суммы видны в разбивке.':'';
     if(capitalMode==='markets'&&ready)el('capitalChartNote').append(
-      ' Доли рассчитаны по четырём секторам.');
+      ' Кольцо показывает доли четырёх секторов. Итог в центре включает также деньги и сбережения.');
     for(const [key,[label,color]] of visible){
       const group=groups.get(key),share=ready&&group.rubles>=0&&(capitalMode!=='markets'||Object.hasOwn(goals,key))?group.rubles/positive:0;
       if(share>0){

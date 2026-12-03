@@ -212,3 +212,18 @@
 }
 #page-income .walt-dividend-receipt strong { overflow-wrap: anywhere; }
 #page-income .walt-dividend-receipt > span { white-space: nowrap; }
+
+.chart {
+  background: linear-gradient(180deg, #19304b33, #101a2b11);
+  border-radius: 12px;
+}
+.capital-donut > div { font-variant-numeric: tabular-nums; }
+#page-assets button.capital-legend-item:focus-visible {
+  outline: 2px solid var(--capital-accent);
+  outline-offset: 2px;
+}
+.demo-equity-chart text { font-variant-numeric: tabular-nums; }
+.demo-equity-chart circle:hover { stroke: #f3f7ff; stroke-width: 2px; }
+@media (max-width: 550px) {
+  .chart:not(.sm) { height: 245px; }
+}

@@ -69,7 +69,7 @@
 @media(max-width:760px){.creator-projects{grid-template-columns:1fr}.creator-entry{align-items:flex-start;flex-direction:column}}
 </style>
 <link rel="stylesheet" href="/static/hub-theme.css">
-<link rel="stylesheet" href="/static/assets.css?v=walt-income-compact">
+<link rel="stylesheet" href="/static/assets.css?v=portfolio-chart-ux">
 <link rel="stylesheet" href="/static/daily-calendar.css?v=20261123-1"></head>
 <body>
 <div class="shell">
@@ -748,13 +748,17 @@ function fallbackChart(id,type,labels,datasets){
  if(!stacked)series.forEach((dataset,j)=>{g.textAlign='left';g.fillStyle=dataset.borderColor||dataset.backgroundColor||COLORS[j];
    g.fillText(String(dataset.label||''),left+j*145,height-10);});
 }
+const chartTooltip={
+ backgroundColor:'#111d30',borderColor:'#4a6281',borderWidth:1,
+ titleColor:'#f3f7ff',bodyColor:'#d9e8f7',padding:12,bodySpacing:5
+};
 function chart(id,type,labels,datasets){const node=el(id);if(!node)return;
  if(state.charts[id]){state.charts[id].destroy();delete state.charts[id]}
  if(typeof Chart==='undefined'){fallbackChart(id,type,labels,datasets);return}
- const xTicks={color:'#90a7bf',maxRotation:50,font:{size:10}};
+ const xTicks={color:'#90a7bf',maxRotation:50,font:{size:11},autoSkipPadding:14};
  const stacked=id==='overviewIncome';
  if(id==='history')Object.assign(xTicks,{maxTicksLimit:8,maxRotation:0,callback:value=>shortDate(labels[value])});
- state.charts[id]=new Chart(node,{type,data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:!stacked,labels:{color:'#bdd1e4',font:{size:11}}}},
+ state.charts[id]=new Chart(node,{type,data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:type==='doughnut'?'nearest':'index',intersect:type==='doughnut'},plugins:{tooltip:chartTooltip,legend:{display:!stacked,labels:{usePointStyle:true,boxWidth:8,padding:14,color:'#bdd1e4',font:{size:11}}}},
  scales:type==='doughnut'?{}:{x:{stacked,ticks:xTicks,grid:{color:'#23384a'}},y:{stacked,beginAtZero:type==='bar',ticks:{color:'#90a7bf',font:{size:10}},grid:{color:'#23384a'}}}}});
 }
 const shortDate=day=>day?day.slice(8,10)+'.'+day.slice(5,7):'—';
@@ -1680,4 +1684,4 @@ async function load(){try{
   }}
 window.addEventListener('load',load);
 setInterval(()=>{if(state.page==='placements')refreshPlacements()},60000);
-</script><script src="/static/assets.js?v=market-sector-shares"></script><script src="/static/daily-calendar.js?v=20261123-1"></script><script src="/static/demo-equity.js?v=20261125-split"></script><script src="/static/demo-history.js?v=20261127-1"></script><script src="/static/trading.js?v=20261202-win-rate"></script><script src="/static/news-ui.js"></script><script src="/static/paper-perps.js?v=20261202-win-rate"></script><script src="/static/benchmarks.js?v=berkshire-tracking-20261202"></script><script src="/static/workspace.js?v=portfolio-income-layout"></script></body></html>
+</script><script src="/static/assets.js?v=portfolio-chart-ux"></script><script src="/static/daily-calendar.js?v=20261123-1"></script><script src="/static/demo-equity.js?v=20261125-split"></script><script src="/static/demo-history.js?v=20261127-1"></script><script src="/static/trading.js?v=20261202-win-rate"></script><script src="/static/news-ui.js"></script><script src="/static/paper-perps.js?v=20261202-win-rate"></script><script src="/static/benchmarks.js?v=berkshire-tracking-20261202"></script><script src="/static/workspace.js?v=portfolio-income-layout"></script></body></html>

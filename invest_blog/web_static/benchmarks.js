@@ -86,7 +86,7 @@
         }))},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'nearest',axis:'x',intersect:false},
           scales:{x:{type:'linear',ticks:{maxTicksLimit:7,callback:v=>new Date(v).toLocaleDateString('ru-RU',{timeZone:'UTC'})}},
             y:{ticks:{callback:v=>v+'%'}}},plugins:{legend:{labels:{color:'#cdd9ed'}},
-            tooltip:{callbacks:{title:items=>day(new Date(items[0].parsed.x).toISOString().slice(0,10))}}}}});
+            tooltip:{...chartTooltip,callbacks:{title:items=>day(new Date(items[0].parsed.x).toISOString().slice(0,10))}}}}});
       }catch(error){if(id===revision){status.textContent='Не удалось загрузить сравнение. '+error.message;loaded=false}}
     }
     const retry=txt('button','Обновить');retry.type='button';retry.className='editor-btn';retry.onclick=load;controls.append(retry);
