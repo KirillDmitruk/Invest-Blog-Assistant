@@ -52,7 +52,7 @@
   padding: 5px;
   background: #1c1732;
 }
-.quest-avatar canvas { width: 100%; height: auto; image-rendering: pixelated; }
+.quest-avatar img { display: block; width: 100%; height: auto; border-radius: 2px; }
 .quest-hero progress { width: min(100%, 220px); accent-color: var(--quest-gold); }
 .quest-skill-panel h3 { margin: 0 0 12px; }
 .quest-skill { background: #20283e; }

@@ -70,7 +70,7 @@
 </style>
 <link rel="stylesheet" href="/static/hub-theme.css">
 <link rel="stylesheet" href="/static/assets.css?v=portfolio-chart-ux">
-<link rel="stylesheet" href="/static/daily-calendar.css?v=20261123-1"><link rel="stylesheet" href="/static/life-quest.css?v=pixel-rpg"></head>
+<link rel="stylesheet" href="/static/daily-calendar.css?v=20261123-1"><link rel="stylesheet" href="/static/life-quest.css?v=pixel-portrait"></head>
 <body>
 <div class="shell">
 <aside class="sidebar">
@@ -101,7 +101,7 @@
 <section class="section active" id="page-home">
  <section class="quest card" aria-labelledby="questTitle">
   <header class="quest-hero">
-   <div class="quest-avatar"><canvas id="questAvatar" width="32" height="32" role="img" aria-label="Пиксельный путешественник с камерой и карманным экраном"></canvas></div>
+   <div class="quest-avatar"><img src="/static/life-quest-portrait.png" width="180" height="180" alt="Пиксельный путешественник в зелёной куртке с камерой"></div>
    <div><h2 id="questTitle">Жизнь как игра</h2><strong id="questLevel"></strong><p id="questNext"></p><progress id="questLevelProgress" max="3" aria-label="Прогресс уровня персонажа"></progress></div>
   </header>
   <div class="quest-skill-panel"><h3>Навыки персонажа</h3><div id="questSkills" class="quest-skills"></div></div><section class="quest-week" aria-labelledby="questWeekTitle"><div class="toolbar"><h3 id="questWeekTitle">Задания недели</h3><button type="button" id="questRetry" hidden>Повторить</button></div><p id="questWeekStatus" role="status" class="hint"></p><div id="questTasks"></div></section>
@@ -1708,4 +1708,4 @@ async function load(){try{
   }}
 window.addEventListener('load',load);
 setInterval(()=>{if(state.page==='placements')refreshPlacements()},60000);
-</script><script src="/static/assets.js?v=portfolio-chart-ux"></script><script src="/static/daily-calendar.js?v=20261123-1"></script><script src="/static/demo-equity.js?v=20261125-split"></script><script src="/static/demo-history.js?v=20261127-1"></script><script src="/static/trading.js?v=20261202-win-rate"></script><script src="/static/news-ui.js"></script><script src="/static/paper-perps.js?v=20261202-win-rate"></script><script src="/static/benchmarks.js?v=berkshire-tracking-20261202"></script><script src="/static/workspace.js?v=life-quest"></script><script src="/static/life-quest.js?v=pixel-explorer"></script></body></html>
+</script><script src="/static/assets.js?v=portfolio-chart-ux"></script><script src="/static/daily-calendar.js?v=20261123-1"></script><script src="/static/demo-equity.js?v=20261125-split"></script><script src="/static/demo-history.js?v=20261127-1"></script><script src="/static/trading.js?v=20261202-win-rate"></script><script src="/static/news-ui.js"></script><script src="/static/paper-perps.js?v=20261202-win-rate"></script><script src="/static/benchmarks.js?v=berkshire-tracking-20261202"></script><script src="/static/workspace.js?v=life-quest"></script><script src="/static/life-quest.js?v=pixel-portrait"></script></body></html>

@@ -34,4 +34,4 @@ include = ["invest_blog*"]
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-invest_blog = ["web_static/*.html", "web_static/*.js", "web_static/*.css"]
+invest_blog = ["web_static/*.html", "web_static/*.js", "web_static/*.css", "web_static/life-quest-portrait.png"]
