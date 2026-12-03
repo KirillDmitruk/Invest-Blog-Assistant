@@ -17,36 +17,50 @@
   ];
   function drawAvatar() {
     const canvas = el('questAvatar'), ctx = canvas.getContext('2d');
-    const palette = { X:'#17152d', H:'#754830', D:'#a96a42', S:'#f2b987', E:'#fff0cd',
-      T:'#275c7e', B:'#69d1ce', P:'#855ac4', V:'#bc92f2', G:'#f8c46f', M:'#757ba6', W:'#dbedff' };
+    const palette = {
+      X:'#211927', H:'#73452f', D:'#ad7042', S:'#f2ad73', E:'#ffe0a2',
+      A:'#4a5e39', L:'#849858', F:'#c3ae75', K:'#564939',
+      T:'#30516a', B:'#72d3ca', P:'#544467', C:'#85939e', W:'#e6efd9',
+      G:'#f0b55c', R:'#de715e',
+    };
     const sprite = [
-      '.......XXXXX............',
-      '......XHHHHDXX..........',
-      '.....XHHHHHHDDX.........',
-      '.....XHSHHSSSDX.........',
-      '.....XHSSSSSSHX.........',
-      '.....XSXESSXESX.........',
-      '......XSSSSSSX..........',
-      '.......XSSSX.........W..',
-      '......XXGGXX........WM..',
-      '.....XVVPPVXX......WM...',
-      '....XPVBBBPPTX....WM....',
-      '...XXPVBBBPTSX...WM.....',
-      '..XGXXPPPPTXSX..WM......',
-      '..XGGGXPPPTXGGXWM.......',
-      '..XGBGXPTTX..XXM........',
-      '..XGGGXTTTX..GX.........',
-      '...XGXXTBTX.............',
-      '....XXXTTTX.............',
-      '......XTXTXX............',
-      '......XMX.XMX...........',
-      '.....XMMX.XMMX..........',
-      '.....XXXX.XXXX..........',
+      '.............XX.................',
+      '..........XXXDDXX...............',
+      '.........XDDDDDDXXX.............',
+      '........XDDDDHHDDDDX............',
+      '.......XXHHHXXXXHHHHXX..........',
+      '......XHHXXCCCCXXXXDDX..........',
+      '......XXXCWBBBBBWCXXXX..........',
+      '.......XXCBBBBBBBCXX............',
+      '.......XHXXXXXXXXSHX............',
+      '.......XHSSXSSSXSSHX............',
+      '.......XXSESSESSSSX.............',
+      '........XSSSSRSSSX..............',
+      '.........XXSSSSXX...............',
+      '........XALLXXLLAX..............',
+      '.......XKXALALAAKXXX............',
+      '......XKKXXAAAAXKKKX............',
+      '.....XKKXFXFFFFXKFKX..XXXXXXX...',
+      '.....XKKXFFXFXFFFFXX.XCCCCCCCX..',
+      '.....XKXXFXCCXFXFFSXXCXWWWWWXCX.',
+      '.....XXSSXXBCXXXFSSXXCXAABABXCX.',
+      '......XSXFXCCXFXFXX.XCXABBAAXCX.',
+      '.......XKFXGGXFKKX..XCXXXXXXXCX.',
+      '.......XKKKXXKKKKX..XCCXCCRXCCX.',
+      '.......XTTLXTTTTTX..XCCXCXCCCCX.',
+      '.......XTTTXTTTTTX..XCCCCCCXCCX.',
+      '........XTTXTTTX.....XCCXCCCCX..',
+      '........XKKXXKKX......XXXXXXX...',
+      '.......XKDDXXDDKX...............',
+      '......XKDDKXXKDDKX..............',
+      '......XXXXX..XXXXX..............',
     ];
-    ctx.fillStyle = '#171a32';
+    ctx.fillStyle = '#29233a';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#353155';
-    ctx.fillRect(4, 22, 16, 1);
+    ctx.fillStyle = '#383149';
+    ctx.fillRect(3, 5, 26, 22);
+    ctx.fillStyle = '#201c31';
+    ctx.fillRect(3, 29, 26, 2);
     sprite.forEach((row, y) => [...row].forEach((pixel, x) => {
       if (!palette[pixel]) return;
       ctx.fillStyle = palette[pixel];
