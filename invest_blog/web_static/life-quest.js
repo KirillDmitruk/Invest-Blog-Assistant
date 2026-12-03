@@ -7,21 +7,19 @@
     finance: { name: 'Финансы', color: '#ffd18b', tasks: [['practice', 'Шаг к цели']] },
     hobby: { name: 'Хобби', color: '#70dfbd', tasks: [['practice', 'Практика']] },
   };
-  const annualAwards = [
-    { skill:'sport', title:'2026 · Регулярные тренировки и прогресс в Синди', reward:90 },
-    { skill:'english', title:'2026 · Разговорная практика', reward:72 },
-    { skill:'work', title:'2026 · Завершённый рабочий сезон', reward:72 },
-    { skill:'personal', title:'2026 · Шаг вперёд в личной жизни', reward:60 },
-    { skill:'hobby', title:'2026 · Регулярный контент и цель по аудитории', reward:120 },
-    { skill:'finance', title:'2026 · Пройдены два рубежа по капиталу', reward:120 },
-  ];
-  const key = 'content-hub:life-quest:v1';
+  const previousKey = 'content-hub:life-quest:v1';
+  const key = 'content-hub:life-quest:v2';
   const skill = el('questSkill'), kind = el('questKind'), date = el('questDate');
   const count = el('questCount'), note = el('questNote'), status = el('questStatus');
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(new Date());
   let entries = [];
   try {
-    entries = JSON.parse(localStorage.getItem(key) || '[]');
+    const current = localStorage.getItem(key);
+    entries = JSON.parse(current ?? localStorage.getItem(previousKey) ?? '[]');
+    if (current === null && Array.isArray(entries)) {
+      entries = entries.filter(row => row.kind !== 'annual').map(row => ({...row, resetXP:true}));
+      localStorage.setItem(key, JSON.stringify(entries));
+    }
     if (!Array.isArray(entries)) throw new Error();
   } catch {
     status.textContent = 'Не удалось прочитать журнал.';
@@ -45,8 +43,8 @@
     return monday.toISOString().slice(0, 10);
   }
   function xp(entry) {
+    if (entry.resetXP) return 0;
     if (entry.kind === 'skip' || entry.kind.startsWith('skip:')) return -8;
-    if (entry.kind === 'annual') return entry.reward;
     if (entry.kind === 'quest') return 20;
     if (entry.kind === 'charge') return entry.count * 4;
     if (entry.kind === 'cindy') return 12 + Math.min(entry.count, 10) * 2;
@@ -54,7 +52,7 @@
   }
   function taskName(entry) {
     if (entry.kind.startsWith('skip:')) return 'Пропуск · ' + skills[entry.skill].tasks.find(([id]) => id === entry.kind.slice(5))[1];
-    return ['quest','annual'].includes(entry.kind) ? entry.title : skills[entry.skill].tasks.find(([id]) => id === entry.kind)?.[1] || 'Пропуск';
+    return entry.kind === 'quest' ? entry.title : skills[entry.skill].tasks.find(([id]) => id === entry.kind)?.[1] || 'Пропуск';
   }
   function render() {
     const cards = el('questSkills'), journal = el('questJournal');
@@ -110,7 +108,6 @@
           status.textContent = 'Запись удалена, опыт пересчитан.';
         }
       };
-      remove.hidden = row.kind === 'annual';
       item.append(txt('strong', row.day.split('-').reverse().join('.') + ' · ' + skills[row.skill].name),
         txt('p', taskName(row) + detail + ' · ' + (xp(row)>=0?'+':'') + xp(row) + ' XP'), remove);
       if (row.note) item.append(txt('p', row.note));
@@ -155,7 +152,7 @@
     }
   };
   const week = weekStart(today);
-  const weekKey = key + ':weekly';
+  const weekKey = previousKey + ':weekly';
   const weekStatus = el('questWeekStatus'), retry = el('questRetry');
   let tasks = [];
   function renderTasks() {
@@ -193,9 +190,6 @@
     }
   }
   retry.onclick = loadTasks;
-  if (!entries.some(row => row.kind === 'annual')) {
-    save([...entries, ...annualAwards.map(award => ({...award, kind:'annual', day:'2026-12-01'}))]);
-  }
   updateTasks();
   render();
   loadTasks();
