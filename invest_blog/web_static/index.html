@@ -728,8 +728,8 @@ function fallbackChart(id,type,labels,datasets){
        const start=value>0?positive:negative,end=start+value;
        if(value>0)positive=end;else negative=end;
        g.fillStyle=dataset.backgroundColor;
-       g.fillRect(left+(i+.5)*slot-bw/2,Math.min(yOf(start),yOf(end)),bw,Math.abs(yOf(start)-yOf(end)));
-       if(dataset.showIncomeMarker)drawIncomeMarker(g,left+(i+.5)*slot,yOf(end),dataset.backgroundColor);
+       const base=yOf(start),height=Math.max(dataset.minBarLength??0,Math.abs(base-yOf(end)));
+       g.fillRect(left+(i+.5)*slot-bw/2,value>0?base-height:base,bw,height);
      });
    });
  }else{
@@ -749,32 +749,13 @@ function fallbackChart(id,type,labels,datasets){
  if(!stacked)series.forEach((dataset,j)=>{g.textAlign='left';g.fillStyle=dataset.borderColor||dataset.backgroundColor||COLORS[j];
    g.fillText(String(dataset.label||''),left+j*145,height-10);});
 }
-function drawIncomeMarker(ctx,x,y,color){
- ctx.save();
- ctx.beginPath();
- ctx.arc(x,y,4,0,Math.PI*2);
- ctx.fillStyle=color;
- ctx.fill();
- ctx.strokeStyle='#182234';
- ctx.lineWidth=1.5;
- ctx.stroke();
- ctx.restore();
-}
-const incomeMarkers={id:'incomeMarkers',afterDatasetsDraw(chart){
- chart.data.datasets.forEach((dataset,index)=>{
-   if(!dataset.showIncomeMarker||!chart.isDatasetVisible(index))return;
-   chart.getDatasetMeta(index).data.forEach((bar,i)=>{
-     if(dataset.data[i])drawIncomeMarker(chart.ctx,bar.x,bar.y,dataset.backgroundColor);
-   });
- });
-}};
 function chart(id,type,labels,datasets){const node=el(id);if(!node)return;
  if(state.charts[id]){state.charts[id].destroy();delete state.charts[id]}
  if(typeof Chart==='undefined'){fallbackChart(id,type,labels,datasets);return}
  const xTicks={color:'#90a7bf',maxRotation:50,font:{size:10}};
  const stacked=id==='overviewIncome';
  if(id==='history')Object.assign(xTicks,{maxTicksLimit:8,maxRotation:0,callback:value=>shortDate(labels[value])});
- state.charts[id]=new Chart(node,{type,data:{labels,datasets},plugins:stacked?[incomeMarkers]:[],options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:!stacked,labels:{color:'#bdd1e4',font:{size:11}}}},
+ state.charts[id]=new Chart(node,{type,data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:!stacked,labels:{color:'#bdd1e4',font:{size:11}}}},
  scales:type==='doughnut'?{}:{x:{stacked,ticks:xTicks,grid:{color:'#23384a'}},y:{stacked,beginAtZero:type==='bar',ticks:{color:'#90a7bf',font:{size:10}},grid:{color:'#23384a'}}}}});
 }
 const shortDate=day=>day?day.slice(8,10)+'.'+day.slice(5,7):'—';
@@ -926,7 +907,7 @@ function renderCombinedIncomeChart(){
  chart('overviewIncome','bar',months.map(row=>row.month),[
   {label:'Купоны Т‑Инвестиций',data:months.map(row=>row.coupons_rub),backgroundColor:COLORS[0]},
   {label:'Дивиденды Т‑Инвестиций',data:months.map(row=>row.dividends_rub),backgroundColor:COLORS[1]},
-  {label:'Дивиденды Walt',data:months.map(row=>row.walt_rub),backgroundColor:COLORS[3],showIncomeMarker:true},
+  {label:'Дивиденды Walt',data:months.map(row=>row.walt_rub),backgroundColor:COLORS[3],minBarLength:3},
  ]);
 }
 const waltDividendUsd=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'USD',
@@ -947,7 +928,7 @@ function renderCombinedIncome(){
  el('couponTotal').textContent=rub(totals(['coupons_rub']));
  el('dividendTotal').textContent=rub(totals(['dividends_rub','walt_rub']));
  el('combinedIncomeStatus').textContent=receiptRows.length
-  ?'12 календарных месяцев. Фиолетовая точка отмечает начисления Walt. Суммы пересчитаны по курсу ЦБ на даты зачислений.'
+  ?'12 календарных месяцев. Начисления Walt пересчитаны по курсу ЦБ на даты зачислений.'
   :'12 календарных месяцев. Для расчёта прошедшей выплаты нужна сохранённая оценка позиции до даты начисления.';
  const waltUsdByMonth=new Map();
  for(const receipt of receiptRows){
