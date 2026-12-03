@@ -48,16 +48,15 @@ def walt_closed_stats(state):
             'total': len(trades)}
 
 
+def open_positions_header(lines, positions):
+    title = f'Открытые позиции · {len(positions)}' if positions else 'Открытых позиций нет.'
+    lines.extend(('', '📂 ' + title))
+
+
 def walt_summary(state, changes=()):
     unit = '$'
-    events = []
-    for e in changes:
-        if e['kind']=='open':
-            p=next((p for p in state['positions'].values() if p['symbol']==e['symbol'] and p['side']==e['side']),None)
-            if p:
-                events.append(f'🟦 Открыта · {p["symbol"]} · {side(p["side"])} {p["leverage"]}×\n'
-                              f'Маржа {amount(p["margin"])} {unit} · вход {price(p["entry"])}\n'
-                              f'Стоп {price(p["stop"])} · тейк {price(p["take"])}')
+    positions = state['positions']
+    opened = {(e['symbol'], e['side']) for e in changes if e['kind'] == 'open'}
     stats = walt_closed_stats(state)
     wins, total = stats['wins'], stats['total']
     rate = amount(Decimal(wins) * 100 / total) + '%' if total else '—'
@@ -66,8 +65,17 @@ def walt_summary(state, changes=()):
     lines = ['🧪 Walt · ДЕМО', stamp(state.get('last_cycle')), '',
              f'💼 Стоимость: {amount(equity)} $', f'📊 От старта: {result(change, initial, unit)}',
              f'🎯 Прибыльные сделки: {rate} ({wins} из {total})']
-    for event in events:
-        lines.extend(('', event))
+    open_positions_header(lines, positions)
+    for p in positions.values():
+        direction = 1 if p['side'] == 'long' else -1
+        gross = (number(p['mark']) - number(p['entry'])) * number(p['quantity']) * direction
+        pnl = gross - number(p['entry_fee']) - number(p['funding_paid'])
+        is_new = (p['symbol'], p['side']) in opened
+        prefix = '🟦 Открыта · ' if is_new else ''
+        lines.extend((f'{prefix}{p["symbol"]} · {side(p["side"])} · {p["leverage"]}×',
+                      f'   {result(pnl, p["margin"], unit)} · маржа {amount(p["margin"])} {unit}'))
+        if is_new:
+            lines.append(f'   Вход {price(p["entry"])} · Стоп {price(p["stop"])} · тейк {price(p["take"])}')
     lines.extend(('', 'Последние закрытые сделки'))
     recent = sorted(reversed(state['closed']), key=lambda p: p['closed_at'], reverse=True)[:3]
     reasons = {'stop':'стоп','stop_quote':'стоп','take':'тейк','take_quote':'тейк',
@@ -85,7 +93,7 @@ def walt_summary(state, changes=()):
         warnings.insert(0, 'Новые входы приостановлены: '+state.get('reason', ''))
     if warnings:
         lines.extend(('', '⚠️ ' + ' · '.join(str(w)[:200] for w in warnings[:2])))
-    lines.extend(('', 'Демо. Итог счёта включает открытый PnL.',
+    lines.extend(('', 'Демо. Открытый PnL указан до комиссии выхода.',
                   'Итог закрытий — после комиссий и фандинга. % сделки — к марже.'))
     return '\n'.join(lines)
 
@@ -102,15 +110,17 @@ def futures_summary(after, changes=()):
              f'🎯 Прибыльные сделки: {rate} ({wins} из {total})']
     if stats['unmatched']:
         lines.append(f'Результат не подтверждён: {stats["unmatched"]} закрытий.')
-    for trade in sorted(changes,key=lambda trade:trade['id']):
-        if trade['action'] not in ('open_long','open_short'):
-            continue
-        d = trade['detail']
-        p = state['positions'].get(trade['uid'],{})
-        direction = d.get('side') or trade['action'].removeprefix('open_')
-        lines.extend(('', f'🟦 Открыта · {trade["ticker"]} · {side(direction)} · {d["contracts"]} контр.',
-                      f'ГО {amount(d.get("entry_margin"))} ₽ · вход {price(d["price"])}',
-                      f'Стоп {price(p.get("stop"))} · тейк {price(p.get("target"))}'))
+    positions = state['positions']
+    opened = {trade['uid'] for trade in changes if trade['action'] in ('open_long', 'open_short')}
+    open_positions_header(lines, positions)
+    for uid, p in positions.items():
+        gross, fee = number(p.get('accrued_pnl')), number(p.get('entry_fee'))
+        pnl = gross - fee if gross is not None and fee is not None else None
+        prefix = '🟦 Открыта · ' if uid in opened else ''
+        lines.extend((f'{prefix}{p["ticker"]} · {side(p["side"])} · {p["contracts"]} контр.',
+                      f'   {result(pnl, p["reserved_margin"], "₽")} · ГО {amount(p["reserved_margin"])} ₽'))
+        if uid in opened:
+            lines.append(f'   Вход {price(p["entry"])} · Стоп {price(p["stop"])} · тейк {price(p["target"])}')
     lines.extend(('', 'Последние закрытые сделки'))
     for trade in after['recent_closed']:
         pnl = number(trade['net_pnl'])
@@ -122,6 +132,6 @@ def futures_summary(after, changes=()):
         lines.append('Закрытых сделок пока нет.')
     if state.get('auto_pause_reason'):
         lines.extend(('', '⚠️ ' + state['auto_pause_reason']))
-    lines.extend(('', 'Демо. Итог счёта включает открытый PnL.',
+    lines.extend(('', 'Демо. Открытый PnL указан до комиссии выхода.',
                   'Итог закрытий — после комиссий. % сделки — к ГО на входе.'))
     return '\n'.join(lines)
