@@ -22,6 +22,8 @@ from xml.etree.ElementTree import ParseError
 
 from .portfolio_store import PortfolioStore
 from .portfolio_income import WaltIncome
+from contextlib import asynccontextmanager
+from threading import Event, Thread
 from .integrity import check_integrity
 from .storage import DraftStore
 from .bond_analytics import get_bond_analytics, recent_payouts
@@ -404,19 +406,51 @@ def create_app(db_path: Path, bond_target: float = 0.60, max_position: float = 0
     def walt_dividend_analytics():
         nonlocal walt_dividend_cache
         positions = capital.xstock_positions()
+        holdings = capital.xstock_quantities()
         today = datetime.now(timezone or ZoneInfo('Europe/Moscow'))
+        day = today.date()
         with walt_dividend_lock:
-            if walt_dividend_cache and walt_dividend_cache[0] == positions and monotonic() < walt_dividend_cache[1]:
-                return walt_dividend_cache[2]
-            report = walt_dividends(positions, today)
-            full = report['status'] == 'ok' and report['applied_checked'] == report['upcoming_checked'] == report['total']
-            # Invalidate the cache at the next publication time.
-            ttl = 3600 if full else 120
-            if report.get('upcoming'):
-                activation = datetime.fromisoformat(report['upcoming'][0]['at'])
-                ttl = min(ttl, max(15, (activation - today).total_seconds()))
-            walt_dividend_cache = (positions, monotonic() + ttl, report)
-            return report
+            if walt_dividend_cache is None or walt_dividend_cache[0] != day:
+                walt_dividend_cache = (day, walt_dividends(positions, today))
+            report = walt_dividend_cache[1]
+        upcoming = []
+        for event in report.get('upcoming', []):
+            event = dict(event)
+            quantity = holdings.get(event['symbol'].upper())
+            if quantity is not None and event.get('net_per_unit_usd'):
+                event['estimated_usd'] = str(quantity * Decimal(event['net_per_unit_usd']))
+            upcoming.append(event)
+        return {**report, 'upcoming': upcoming} if 'upcoming' in report else report
+
+    if daily_broker_refresh:
+        dividend_stop = Event()
+        original_lifespan = app.router.lifespan_context
+
+        def sync_walt_income():
+            while not dividend_stop.is_set():
+                try:
+                    report = walt_dividend_analytics()
+                    walt_income.sync_dividends(report, capital.xstock_quantities(),
+                                              datetime.now(timezone or ZoneInfo('Europe/Moscow')), fetch_cbr_usd,
+                                              valuation_bases=capital.xstock_valuation_bases())
+                except Exception:
+                    import logging
+                    logging.getLogger(__name__).exception('Walt dividend sync failed')
+                current = datetime.now(timezone or ZoneInfo('Europe/Moscow'))
+                tomorrow = (current + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+                dividend_stop.wait((tomorrow-current).total_seconds())
+
+        @asynccontextmanager
+        async def lifespan(application):
+            async with original_lifespan(application) as context:
+                dividend_stop.clear()
+                Thread(target=sync_walt_income, name='walt-dividend-sync', daemon=True).start()
+                try:
+                    yield context
+                finally:
+                    dividend_stop.set()
+
+        app.router.lifespan_context = lifespan
 
     def performance_report(start: str | None = None, end: str | None = None):
         try:

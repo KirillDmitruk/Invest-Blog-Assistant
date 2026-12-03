@@ -220,3 +220,26 @@ def test_walt_income_requires_editor_and_converts_at_accrual_date(tmp_path, monk
         assert result['months'][-1]['walt_rub'] == 15.1
         assert result['months'][-1]['total_rub'] == 15.1
         assert checked == [receipt_day]
+
+
+def test_walt_dividend_forecast_records_once_after_issuer_rebase(tmp_path):
+    from datetime import datetime, timezone
+    from contextlib import closing
+
+    store = PortfolioStore(tmp_path / 'dividends.db')
+    income = WaltIncome(store)
+    event = {'symbol':'AAPLx', 'event_id':'apple-q4',
+             'at':'2026-12-10T01:30:00+00:00', 'net_per_unit_usd':'0.20'}
+    fetch_fx = lambda day: {'rate':'80','date':day.isoformat()}
+    income.sync_dividends({'upcoming':[event]}, {'AAPLX':Decimal('2')},
+                          datetime(2026,12,8,tzinfo=timezone.utc), fetch_fx)
+    with closing(store.connect()) as db:
+        assert db.execute('SELECT COUNT(*) FROM walt_dividend_receipts').fetchone()[0] == 0
+    for _ in range(2):
+        income.sync_dividends({'applied':[event]}, {'AAPLX':Decimal('3')},
+                              datetime(2026,12,10,2,tzinfo=timezone.utc), fetch_fx)
+    with closing(store.connect()) as db:
+        assert [tuple(row) for row in db.execute('SELECT usd,source FROM walt_dividend_receipts')] == [('0.40','estimated')]
+    income.save(date(2026,12,10), 'AAPLX', Decimal('0.39'), fetch_fx(date(2026,12,10)))
+    with closing(store.connect()) as db:
+        assert [tuple(row) for row in db.execute('SELECT usd,source FROM walt_dividend_receipts')] == [('0.39','manual')]

@@ -38,7 +38,12 @@ def _upcoming(get, symbol, now):
             continue
         when = iso_dt(row['effectiveTimeUtc']).astimezone(now.tzinfo)
         if now <= when <= now + timedelta(days=90):
-            yield {'symbol': symbol, 'at': when.isoformat()}
+            net = row.get('netCashflowUsd')
+            per_unit = Decimal(str(net)) if net is not None else None
+            event = {'symbol': symbol, 'at': when.isoformat()}
+            if per_unit is not None and per_unit.is_finite() and per_unit > 0:
+                event.update(event_id=row['eventId'], net_per_unit_usd=str(per_unit))
+            yield event
 
 
 def _applied(get, symbol, now):

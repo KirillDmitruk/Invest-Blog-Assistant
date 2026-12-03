@@ -69,7 +69,7 @@
 @media(max-width:760px){.creator-projects{grid-template-columns:1fr}.creator-entry{align-items:flex-start;flex-direction:column}}
 </style>
 <link rel="stylesheet" href="/static/hub-theme.css">
-<link rel="stylesheet" href="/static/assets.css?v=portfolio-audit-fixes">
+<link rel="stylesheet" href="/static/assets.css?v=walt-income-compact">
 <link rel="stylesheet" href="/static/daily-calendar.css?v=20261123-1"></head>
 <body>
 <div class="shell">
@@ -241,6 +241,7 @@
   </div>
   <p class="hint" id="waltDividendStatus" role="status"></p>
   <h3>Мои начисления</h3>
+  <p class="hint">Хаб учитывает оценочные суммы после подтверждения реинвестирования xStocks. Ручная запись заменяет оценку за тот же день.</p>
   <div id="waltReceipts">Загружаем начисления…</div>
   <details>
    <summary>Учесть начисление из Walt</summary>
@@ -257,6 +258,7 @@
  <div class="card full">
   <h2>Фактические купоны и дивиденды, ₽</h2>
   <div class="income-legend"><span style="--series:#74bcfa">Купоны Т‑Инвестиций</span><span style="--series:#4ed0b5">Дивиденды Т‑Инвестиций</span><span style="--series:#ad96ed">Дивиденды Walt</span></div>
+  <p id="waltIncomeChartSummary" class="hint"></p>
   <div class="chart"><canvas id="overviewIncome"></canvas></div>
   <p class="hint" id="combinedIncomeStatus" role="status">Загружаем доходы за 12 месяцев…</p>
   <details id="incomeMonths"><summary>Суммы по месяцам</summary><div class="scroll" id="combinedIncomeTable"></div></details>
@@ -281,10 +283,9 @@
 <div class="grid">
  <div class="card full"><div class="panel-head"><h2>Календарь на 12 календарных месяцев</h2><span class="badge" id="calendarPeriod">—</span></div>
   <p class="hint">Текущий месяц и следующие 11. События до даты снимка исключены. Суммы рассчитаны по сегодняшним количествам бумаг без налогов.</p>
-  <div class="month-grid" id="monthGrid"></div><div class="legend"><span>Число = объявленная сумма × количество бумаг</span><span>«?» = сумма ещё неизвестна</span><span>Выбери месяц для фильтра</span></div></div>
- <div class="card half"><h2>Известные купоны по месяцам, ₽</h2><div class="chart"><canvas id="futureCoupons"></canvas></div><p class="hint">Для валют, отличных от ₽, смотри календарь событий; пересчёт по произвольному курсу отключён.</p></div>
+  <div class="month-grid" id="monthGrid"></div><div class="legend"><span>Число = объявленная сумма × количество бумаг</span><span>«?» = сумма ещё неизвестна</span></div></div>
+ <div class="card half"><h2>Известные купоны по месяцам, ₽</h2><div class="chart"><canvas id="futureCoupons"></canvas></div></div>
  <div class="card half"><h2>Полнота календаря</h2><div id="coverage"></div></div>
- <div class="card full"><div class="toolbar"><h2 id="eventsTitle">Предстоящие купоны</h2><button id="resetMonth" type="button">Показать все</button></div><div class="scroll" id="events"></div></div>
 </div>
 </section>
 <section class="section" id="page-income">
@@ -420,7 +421,7 @@ const rub=n=>n===null||n===undefined?'н/д':new Intl.NumberFormat('ru-RU',{styl
 const num=n=>n===null||n===undefined?'н/д':new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(n);
 const txt=(tag,value)=>{const e=document.createElement(tag);e.textContent=String(value??'—');return e};
 const COLORS=['#74bcfa','#4ed0b5','#d8a35d','#ad96ed','#eb8491','#73d3db'];
-const state={overview:null,bonds:null,risk:null,goals:null,editorToken:null,editingGoal:null,drafts:[],topics:[],contentPlan:null,editorDraft:null,page:'home',selectedMonth:null,routine:null,performance:null,placements:null,charts:{}};
+const state={overview:null,bonds:null,risk:null,goals:null,editorToken:null,editingGoal:null,drafts:[],topics:[],contentPlan:null,editorDraft:null,page:'home',routine:null,performance:null,placements:null,charts:{}};
 function table(id,heads,rows){let holder=el(id);let t=document.createElement('table');let h=document.createElement('tr');heads.forEach(x=>h.append(txt('th',x)));t.append(h);if(!rows.length){holder.replaceChildren(txt('p','Нет данных для таблицы.'));return;}rows.forEach(row=>{const tr=document.createElement('tr');row.forEach(value=>tr.append(txt('td',value)));t.append(tr)});holder.replaceChildren(t)}
 function alertNode(message,kind='info'){let d=txt('div',message);d.className='alert'+(kind==='attention'||kind==='warning'?' warning':'');return d}
 function currencyMap(obj){return Object.entries(obj||{}).map(([c,v])=>c==='RUB'?rub(v):num(v)+' '+c).join(' · ')||'—'}
@@ -793,24 +794,13 @@ function renderCapitalHistory(){
 el('historyScope').addEventListener('change',renderCapitalHistory);
 function renderCharts(page){
  const a=state.overview,b=state.bonds,c=state.capital;
- if(page==='overview'){
-  renderCapitalHistory();
-  if(c?.total_rub!=null){
-   const parts=Object.entries(c.composition).filter(([,value])=>Number(value)>0);
-   chart('composition','doughnut',parts.map(([key,value])=>
-     capitalClasses[key]+' · '+num(100*Number(value)/Number(c.total_rub))+'%'),[
-     {data:parts.map(([,value])=>Number(value)),backgroundColor:parts.map(([key])=>COLORS[Object.keys(capitalClasses).indexOf(key)]),
-      borderWidth:2,borderColor:'#111d2e'}]);
-  }
-  renderCombinedIncomeChart();
- }
+ if(page==='assets')renderCapitalHistory();
+ if(page==='income')renderCombinedIncomeChart();
  if(!a?.has_data||!b?.has_data)return;
  if(page==='bonds')chart('maturities','bar',a.maturity.map(x=>x.year),[{label:'Оценка, ₽',data:a.maturity.map(x=>x.estimated_value_rub),backgroundColor:COLORS[3]}]);
  if(page==='calendar')chart('futureCoupons','bar',b.calendar.months.map(x=>x.month),[{label:'Известные купоны, ₽',data:b.calendar.months.map(x=>x.known.RUB||0),backgroundColor:COLORS[0]}]);
  if(page==='risk'&&state.risk?.has_data){let m=state.risk.risk_metrics.maturity_by_year;chart('riskMaturities','bar',m.map(x=>x.year),[{label:'Номинал, ₽',data:m.map(x=>x.principal_rub),backgroundColor:COLORS[1]}]);}
- if(page==='income')chart('actualIncome','bar',b.actual_income.months.map(x=>x.month),[
-   {label:'Купоны, ₽',data:b.actual_income.months.map(x=>x.status==='no_coverage'?null:x.coupons.RUB||0),backgroundColor:COLORS[0]},
-   {label:'Дивиденды, ₽',data:b.actual_income.months.map(x=>x.status==='no_coverage'?null:x.dividends.RUB||0),backgroundColor:COLORS[1]}]);
+
 }
 const percent=v=>v===null||v===undefined?'н/д':num(v)+'%';
 function renderPerformanceCharts(){let p=state.performance;if(!p)return;
@@ -896,15 +886,15 @@ function renderOverview(){const a=state.overview,b=state.bonds,c=state.capital;
 }
 let capitalOverviewRequest=0;
 async function refreshCapitalOverview(){
- if(state.page!=='overview'||document.hidden)return;
+ if(state.page!=='assets'||document.hidden)return;
  const request=++capitalOverviewRequest;
  try{
   const capital=await getJson('/api/analytics/capital');
   if(request!==capitalOverviewRequest)return;
   state.capital=capital;
-  if(state.page==='overview'){
+  if(state.page==='assets'){
    renderOverview();
-   renderCharts('overview');
+   renderCharts('assets');
   }
  }catch(error){/* Keep the last available capital valuation. */}
 }
@@ -920,6 +910,14 @@ function renderCombinedIncomeChart(){
   {label:'Дивиденды Walt',data:months.map(row=>row.walt_rub),backgroundColor:COLORS[3]},
  ]);
 }
+const waltDividendUsd=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'USD',
+ minimumFractionDigits:2,maximumFractionDigits:4});
+const waltDividendNames=new Map();
+function waltDividendRow(at,name,amount){
+ const row=txt('div','');row.className='walt-dividend-row';
+ row.append(txt('time',shortDate(at)),txt('strong',name),txt('span',amount));
+ return row;
+}
 function renderCombinedIncome(){
  const {months,walt_receipts:receiptRows}=state.income;
  if(state.payouts?.today)el('waltIncomeDay').max=state.payouts.today;
@@ -931,20 +929,35 @@ function renderCombinedIncome(){
  el('dividendTotal').textContent=rub(totals(['dividends_rub','walt_rub']));
  el('combinedIncomeStatus').textContent=receiptRows.length
   ?'12 календарных месяцев. Начисления Walt пересчитаны по курсу ЦБ на даты зачислений.'
-  :'12 календарных месяцев. Дивиденды Walt появятся после добавления фактических начислений.';
+  :'12 календарных месяцев. Для расчёта прошедшей выплаты нужна сохранённая оценка позиции до даты начисления.';
+ const waltUsdByMonth=new Map();
+ for(const receipt of receiptRows){
+  const month=receipt.paid_on.slice(0,7);
+  waltUsdByMonth.set(month,(waltUsdByMonth.get(month)||0)+Number(receipt.usd));
+ }
+ const waltMonths=months.filter(row=>waltUsdByMonth.has(row.month));
+ const summary=el('waltIncomeChartSummary');
+ summary.hidden=!waltMonths.length;
+ summary.textContent='Walt · '+waltMonths.map(row=>row.month+' — '+
+   waltDividendUsd.format(waltUsdByMonth.get(row.month))+' ('+rub(row.walt_rub)+')').join(' · ');
  const amount=value=>value==null?'—':rub(value);
- table('combinedIncomeTable',['Месяц','Купоны Т‑Инвестиций','Дивиденды Т‑Инвестиций','Дивиденды Walt','Учтено всего'],
-  months.map(row=>[row.month,amount(row.coupons_rub),amount(row.dividends_rub),amount(row.walt_rub),amount(row.total_rub)]));
+ table('combinedIncomeTable',['Месяц','Купоны Т‑Инвестиций','Дивиденды Т‑Инвестиций','Walt, $','Walt, ₽','Учтено всего, ₽'],
+  months.map(row=>[row.month,amount(row.coupons_rub),amount(row.dividends_rub),
+   waltUsdByMonth.has(row.month)?waltDividendUsd.format(waltUsdByMonth.get(row.month)):'—',
+   amount(row.walt_rub),amount(row.total_rub)]));
  const receipts=el('waltReceipts');receipts.replaceChildren();
  for(const row of receiptRows){
-  const item=txt('div','');item.className='toolbar';
+  const name=waltDividendNames.get(row.symbol.toUpperCase());
+  const item=waltDividendRow(row.paid_on,name||row.symbol,(row.source==='estimated'?'≈ ':'')+
+    waltDividendUsd.format(Number(row.usd)));
+  item.classList.add('walt-dividend-receipt');
   const remove=txt('button','Удалить');remove.type='button';
   remove.setAttribute('aria-label','Удалить '+row.symbol+' за '+row.paid_on);
   remove.onclick=async()=>{
    if(!confirm('Удалить начисление '+row.symbol+' за '+row.paid_on+'?'))return;
    await changeWaltIncome('/api/analytics/walt-income/'+row.paid_on+'/'+encodeURIComponent(row.symbol),'DELETE');
   };
-  item.append(txt('span',shortDate(row.paid_on)+' · '+row.symbol+' · '+rub(row.value_rub)),remove);receipts.append(item);
+  item.append(remove);receipts.append(item);
  }
  if(!receiptRows.length)receipts.append(alertNode('За этот период личных начислений пока нет в хабе.'));
  renderCombinedIncomeChart();
@@ -967,7 +980,7 @@ function renderPayouts(report){
  for(const [key,label] of Object.entries(payoutLabels)){
   const group=rows.filter(row=>row.category===key);
   if(!group.length)continue;
-  const block=txt('div','');block.className='payout-group';
+  const block=txt('div','');block.className='payout-group';block.dataset.category=key;
   block.append(txt('h3',label+' · '+currencyMap(report.today_totals[key])),...group.map(row=>payoutRow(row)));
   today.append(block);
  }
@@ -979,7 +992,7 @@ function renderPayouts(report){
 }
 let payoutsRequest=null;
 async function loadPayouts(refresh=false){
- if(state.page!=='overview'||payoutsRequest)return;
+ if(state.page!=='income'||payoutsRequest)return;
  const button=el('payoutRefresh');button.disabled=true;
  payoutsRequest=getJson('/api/analytics/income'+(refresh?'?refresh=true':''));
  try{
@@ -1019,7 +1032,7 @@ el('waltIncomeForm').addEventListener('submit',event=>{
 });
 let dividendsLoading=false,dividendsLoadedAt=0;
 async function loadDividends(){
- if(state.page!=='overview'||dividendsLoading||Date.now()-dividendsLoadedAt<120000)return;
+ if(state.page!=='income'||dividendsLoading||Date.now()-dividendsLoadedAt<120000)return;
  dividendsLoading=true;
  const host=el('upcomingDividends');
  try{
@@ -1052,7 +1065,7 @@ async function loadDividends(){
 document.addEventListener('workspacechange',loadDividends);
 let waltDividendsLoading=false,waltDividendsLoadedAt=0;
 async function loadWaltDividends(){
- if(state.page!=='overview'||waltDividendsLoading||Date.now()-waltDividendsLoadedAt<120000)return;
+ if(state.page!=='income'||waltDividendsLoading||Date.now()-waltDividendsLoadedAt<120000)return;
  waltDividendsLoading=true;
  const status=el('waltDividendStatus');
  const upcoming=el('waltDividendUpcoming'),applied=el('waltDividendApplied');
@@ -1065,9 +1078,9 @@ async function loadWaltDividends(){
   }else{
    const fraction=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:6});
    for(const row of report.upcoming.slice(0,6))
-    upcoming.append(alertNode(shortDate(row.at)+' · '+row.name));
+    upcoming.append(waltDividendRow(row.at,row.name,row.estimated_usd!=null?'≈ '+waltDividendUsd.format(Number(row.estimated_usd)):'Сумма неизвестна'));
    for(const row of report.applied.slice(0,6))
-    applied.append(alertNode(shortDate(row.at)+' · '+row.name+' · +'+fraction.format(row.units_change_pct)+'% к количеству'));
+    applied.append(waltDividendRow(row.at,row.name,'+'+fraction.format(row.units_change_pct)+'%'));
    if(!report.upcoming.length)upcoming.append(alertNode(report.upcoming_checked===report.total?
      'Предстоящих событий на 90 дней пока не опубликовано.':'Календарь проверен частично.'));
    if(!report.applied.length)applied.append(alertNode(report.applied_checked===report.total?
@@ -1075,6 +1088,14 @@ async function loadWaltDividends(){
    status.textContent='Проверено бумаг · календарь '+report.upcoming_checked+' из '+report.total+
      ' · история '+report.applied_checked+' из '+report.total;
   }
+  for(const event of [...(report.upcoming||[]),...(report.applied||[])]){
+   if(event.name){
+    const symbol=event.symbol.toUpperCase();
+    const name=event.name.toUpperCase().startsWith(symbol+' · ')?event.name.split(' · ').slice(1).join(' · '):event.name;
+    waltDividendNames.set(symbol,name+' · '+event.symbol);
+   }
+  }
+  if(state.income)renderCombinedIncome();
   waltDividendsLoadedAt=Date.now();
  }catch(e){
   upcoming.replaceChildren(alertNode('Данные xStocks временно недоступны.','attention'));applied.replaceChildren();
@@ -1099,22 +1120,16 @@ function renderBonds(){const b=state.bonds,a=state.overview,c=b.calendar;
  ]));
 }
 function makeCalendarGrid(){let b=state.bonds,c=b.calendar,wrapper=el('monthGrid');wrapper.replaceChildren();
- for(let m of c.months){let btn=document.createElement('button');btn.type='button';btn.className='month'+(m.unknown_events?' missing':'')+(state.selectedMonth===m.month?' active':'');
+ for(let m of c.months){let btn=txt('div','');btn.className='month'+(m.unknown_events?' missing':'');
   let name=txt('div',new Date(m.month+'-15T12:00:00').toLocaleDateString('ru-RU',{month:'long',year:'numeric'}));name.className='month-name';
   let value=txt('div',m.known.RUB!==undefined?rub(m.known.RUB):m.events?'сумма н/д':'—');value.className='month-value';
   let sub=txt('div',m.events+' событий'+(m.unknown_events?' · ? '+m.unknown_events:'')+(Object.keys(m.known).filter(c=>c!=='RUB').length?' · + др. валюты':''));sub.className='month-sub';
-  btn.append(name,value,sub);btn.addEventListener('click',()=>{state.selectedMonth=m.month;makeCalendarGrid();renderEvents()});wrapper.append(btn);
+  btn.append(name,value,sub);wrapper.append(btn);
  }
 }
-function renderEvents(){let c=state.bonds.calendar,events=c.events.filter(e=>!state.selectedMonth||e.date.slice(0,7)===state.selectedMonth);
- el('eventsTitle').textContent=state.selectedMonth?'События · '+state.selectedMonth:'Все ближайшие события';
- table('events',['Дата','Облигация','Количество','Купон на шт.','Ожидаемая сумма'],events.map(e=>[
-  e.date,e.name,num(e.quantity),e.per_bond===null?'неизвестен':currencyMap({[e.currency]:e.per_bond}),e.amount===null?'неизвестна':currencyMap({[e.currency]:e.amount})]));
-}
-el('resetMonth').addEventListener('click',()=>{state.selectedMonth=null;makeCalendarGrid();renderEvents()});
 function renderCalendar(){let b=state.bonds,c=b.calendar;
  el('calendarPeriod').textContent=b.calendar_from+' — '+b.calendar_to_exclusive+' (не включая)';
- makeCalendarGrid();renderEvents();
+ makeCalendarGrid();
  let coverage=el('coverage');coverage.replaceChildren();
  coverage.append(alertNode('Проверено по API: '+c.covered_bonds+' из '+b.bond_count+' выпусков.'));
  if(c.missing_bonds.length)coverage.append(alertNode('Не удалось получить расписание: '+c.missing_bonds.join(', '),'attention'));
@@ -1671,4 +1686,4 @@ async function load(){try{
   }}
 window.addEventListener('load',load);
 setInterval(()=>{if(state.page==='placements')refreshPlacements()},60000);
-</script><script src="/static/assets.js?v=portfolio-audit-fixes"></script><script src="/static/daily-calendar.js?v=20261123-1"></script><script src="/static/demo-equity.js?v=20261125-split"></script><script src="/static/demo-history.js?v=20261127-1"></script><script src="/static/trading.js?v=20261202-win-rate"></script><script src="/static/news-ui.js"></script><script src="/static/paper-perps.js?v=20261202-win-rate"></script><script src="/static/benchmarks.js?v=berkshire-tracking-20261202"></script><script src="/static/workspace.js?v=portfolio-nav-v2"></script></body></html>
+</script><script src="/static/assets.js?v=portfolio-income-layout"></script><script src="/static/daily-calendar.js?v=20261123-1"></script><script src="/static/demo-equity.js?v=20261125-split"></script><script src="/static/demo-history.js?v=20261127-1"></script><script src="/static/trading.js?v=20261202-win-rate"></script><script src="/static/news-ui.js"></script><script src="/static/paper-perps.js?v=20261202-win-rate"></script><script src="/static/benchmarks.js?v=berkshire-tracking-20261202"></script><script src="/static/workspace.js?v=portfolio-income-layout"></script></body></html>

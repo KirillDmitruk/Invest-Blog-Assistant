@@ -22,6 +22,7 @@
         </div>
         <p class="hint" id="capitalChartNote"></p><p class="hint" id="capitalBrokerComposition"></p><div id="assetsAllocation" class="capital-breakdown"></div>
       </div>
+      <div id="assetsAnalyticsAnchor" hidden></div>
       <div class="card full"><h2>Оценка баланса</h2><div id="assetsBalanceReview" class="balance-review"></div>
         <p class="hint">Рынок Т-Инвестиций определён по брокерскому счёту. У фондов может быть другая география и валюта активов.</p></div>
     </div>
@@ -58,6 +59,26 @@
         <div id="assetsMonthlyFeedback" role="status"></div><p class="hint">Для черновика в Telegram передаются итог, доли и прогресс по целям.</p></div>
       </div>
     </dialog>`);
+  const portfolioAnchor=el('assetsAnalyticsAnchor');
+  for(const id of ['history','alerts']){
+    const card=el(id).closest('.card');
+    card.classList.remove('wide');card.classList.add('full');
+    portfolioAnchor.before(card);
+  }
+  portfolioAnchor.remove();
+  const incomeGrid=el('page-income').querySelector('.grid');
+  const incomeCards=['couponTotal','dividendTotal','payoutToday','waltDividendUpcoming','overviewIncome']
+    .map(id=>el(id).closest('.card'));
+  incomeGrid.prepend(...incomeCards.slice(0,2),el('actualRepayments').closest('.card'),
+    el('actualDeposits').closest('.card'),...incomeCards.slice(2));
+  el('actualCoupons').closest('.card').hidden=true;
+  el('actualDividends').closest('.card').hidden=true;
+  el('actualIncome').closest('.card').hidden=true;
+  el('couponTotal').closest('.card').classList.add('income-card-coupons');
+  el('dividendTotal').closest('.card').classList.add('income-card-dividends');
+  el('overviewIncome').closest('.card').classList.add('income-card-chart');
+  el('actualRepayments').closest('.card').classList.add('income-card-repayments');
+  el('actualDeposits').closest('.card').classList.add('income-card-deposits');
   section('walt', `
     <div class="editor-buttons"><button type="button" id="waltOverview">Все активы</button><button type="button" id="waltRefresh">Обновить список</button></div>
     <div id="waltFeedback" role="status"></div>
@@ -775,7 +796,7 @@
   }
   el('capitalByMarkets').onclick=()=>setCapitalMode('markets');
   el('capitalByPlatforms').onclick=()=>setCapitalMode('platforms');
-  el('assetsOpenWalt').onclick=()=>showPage('walt');el('waltOverview').onclick=()=>showPage('assets');el('assetsBrokerLink').onclick=()=>{assetsDetailsDialog.close();showPage('overview')};
+  el('assetsOpenWalt').onclick=()=>showPage('walt');el('waltOverview').onclick=()=>showPage('assets');el('assetsBrokerLink').onclick=()=>{assetsDetailsDialog.close();showPage('performance')};
   document.addEventListener('workspacechange',()=>{
     if(active()){
       el('pageDesc').textContent=state.page==='assets'?'Инвестиционные счета, кошельки и заблокированные активы':'Рыночные позиции, пополнения и свободные USDT';

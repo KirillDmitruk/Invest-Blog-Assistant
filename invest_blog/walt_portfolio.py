@@ -598,6 +598,36 @@ class WaltPortfolio:
             return [{'id': r['id'], 'captured_at': r['captured_at'], 'event': r['event'],
                      **{k: json.loads(r['payload'])[k] for k in ('walt', 'combined')}} for r in rows]
 
+    def xstock_valuation_bases(self):
+        summary = self.summary()
+        bases = {}
+        for row in summary['manual']:
+            if row['source'] == 'walt_other' and row['included'] and row['currency'] == 'USD' and row['quote_symbol']:
+                bases[row['quote_symbol'].upper()] = (date.fromisoformat(row['valued_on']), Decimal(row['value']))
+        for row in summary['positions']:
+            if row['included'] and row['kind'] in ('tokenized_stock','tokenized_etf') and row['unit_price_usd']:
+                bases[row['symbol'].upper()] = (
+                    date.fromisoformat(row['valued_on']), Decimal(row['quantity']) * Decimal(row['unit_price_usd']))
+        return bases
+
+    def xstock_quantities(self):
+        summary = self.summary()
+        quantities = {}
+        for row in summary['positions']:
+            if row['included'] and row['kind'] in ('tokenized_stock','tokenized_etf'):
+                quantities[row['symbol'].upper()] = Decimal(row['quantity'])
+        for row in summary['manual']:
+            if row['source'] != 'walt_other' or not row['included']:
+                continue
+            symbol = row.get('quote_symbol')
+            if not symbol:
+                continue
+            if row['quantity']:
+                quantities[symbol] = Decimal(row['quantity'])
+            elif row['anchor_price_usd'] and row['currency'] == 'USD':
+                quantities[symbol] = Decimal(row['value']) / Decimal(row['anchor_price_usd'])
+        return quantities
+
     def xstock_positions(self):
         with self.connect() as db:
             holdings = db.execute("""SELECT symbol, name FROM walt_positions
