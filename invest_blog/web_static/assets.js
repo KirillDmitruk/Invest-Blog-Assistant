@@ -378,7 +378,10 @@
           const difference=actual-goals[key];
           const rubDifference=group.rubles-targetTotal*goals[key]/100;
           const pp=difference.toLocaleString('ru-RU',{maximumFractionDigits:1,signDisplay:'exceptZero'});
-          percentages.append(txt('span',pp+' п.п. · '+signed(rubDifference,rub)));
+          const rate=Number(data.fx.usd_rub);
+          const deviation=key==='russia'?signed(rubDifference,rub):
+            rate>0?signed(rubDifference/rate,usd):'— $';
+          percentages.append(txt('span',pp+' п.п. · '+deviation));
         }
       }else if(shareLabel){percentages.textContent=shareLabel;}
       item.append(txt('span',label),amounts,percentages);
