@@ -35,3 +35,31 @@
 @media (max-width: 620px) { .quest-columns { grid-template-columns: 1fr; } }
 #questTasks { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 12px; }
 #questTasks .quest-entry { border: 1px solid #495275; border-radius: 12px; padding: 14px; background: #222b46; }
+
+.quest {
+  background: radial-gradient(ellipse at 12% 12%, #302347 0%, transparent 42%), #171d31;
+  border-color: #5b4975;
+}
+.quest-hero {
+  background: linear-gradient(160deg, #332958, #152a40);
+  border: 2px solid #795f9c;
+  box-shadow: inset 0 0 0 3px #201c39;
+}
+.quest-avatar {
+  width: min(174px, 42vw);
+  border: 3px solid #706092;
+  border-radius: 6px;
+  padding: 5px;
+  background: #1c1732;
+}
+.quest-avatar canvas { width: 100%; height: auto; image-rendering: pixelated; }
+.quest-hero progress { width: min(100%, 220px); accent-color: var(--quest-gold); }
+.quest-skill-panel h3 { margin: 0 0 12px; }
+.quest-skill { background: #20283e; }
+.quest-skill > button {
+  appearance: none; background: transparent; padding: 0; border: 0;
+  color: var(--skill); font: inherit; font-weight: 750; cursor: pointer; text-align: left;
+}
+.quest button:focus-visible { outline: 2px solid #f8c46f; outline-offset: 3px; }
+.quest-skill details { margin-top: 8px; }
+.quest-week, .quest-columns > * { border-top: 1px solid #534776; padding-top: 16px; }

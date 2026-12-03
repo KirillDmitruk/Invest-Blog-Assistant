@@ -7,6 +7,52 @@
     finance: { name: 'Финансы', color: '#ffd18b', tasks: [['practice', 'Шаг к цели']] },
     hobby: { name: 'Хобби', color: '#70dfbd', tasks: [['practice', 'Практика']] },
   };
+  const annualAwards = [
+    { skill:'sport', title:'2026 · Регулярные тренировки и прогресс в Синди', reward:90 },
+    { skill:'english', title:'2026 · Разговорная практика', reward:72 },
+    { skill:'work', title:'2026 · Завершённый рабочий сезон', reward:72 },
+    { skill:'personal', title:'2026 · Шаг вперёд в личной жизни', reward:60 },
+    { skill:'hobby', title:'2026 · Регулярный контент и цель по аудитории', reward:120 },
+    { skill:'finance', title:'2026 · Пройдены два рубежа по капиталу', reward:120 },
+  ];
+  function drawAvatar() {
+    const canvas = el('questAvatar'), ctx = canvas.getContext('2d');
+    const palette = { X:'#17152d', H:'#754830', D:'#a96a42', S:'#f2b987', E:'#fff0cd',
+      T:'#275c7e', B:'#69d1ce', P:'#855ac4', V:'#bc92f2', G:'#f8c46f', M:'#757ba6', W:'#dbedff' };
+    const sprite = [
+      '.......XXXXX............',
+      '......XHHHHDXX..........',
+      '.....XHHHHHHDDX.........',
+      '.....XHSHHSSSDX.........',
+      '.....XHSSSSSSHX.........',
+      '.....XSXESSXESX.........',
+      '......XSSSSSSX..........',
+      '.......XSSSX.........W..',
+      '......XXGGXX........WM..',
+      '.....XVVPPVXX......WM...',
+      '....XPVBBBPPTX....WM....',
+      '...XXPVBBBPTSX...WM.....',
+      '..XGXXPPPPTXSX..WM......',
+      '..XGGGXPPPTXGGXWM.......',
+      '..XGBGXPTTX..XXM........',
+      '..XGGGXTTTX..GX.........',
+      '...XGXXTBTX.............',
+      '....XXXTTTX.............',
+      '......XTXTXX............',
+      '......XMX.XMX...........',
+      '.....XMMX.XMMX..........',
+      '.....XXXX.XXXX..........',
+    ];
+    ctx.fillStyle = '#171a32';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#353155';
+    ctx.fillRect(4, 22, 16, 1);
+    sprite.forEach((row, y) => [...row].forEach((pixel, x) => {
+      if (!palette[pixel]) return;
+      ctx.fillStyle = palette[pixel];
+      ctx.fillRect(x, y, 1, 1);
+    }));
+  }
   const key = 'content-hub:life-quest:v1';
   const skill = el('questSkill'), kind = el('questKind'), date = el('questDate');
   const count = el('questCount'), note = el('questNote'), status = el('questStatus');
@@ -38,6 +84,7 @@
   }
   function xp(entry) {
     if (entry.kind === 'skip' || entry.kind.startsWith('skip:')) return -8;
+    if (entry.kind === 'annual') return entry.reward;
     if (entry.kind === 'quest') return 20;
     if (entry.kind === 'charge') return entry.count * 4;
     if (entry.kind === 'cindy') return 12 + Math.min(entry.count, 10) * 2;
@@ -45,7 +92,7 @@
   }
   function taskName(entry) {
     if (entry.kind.startsWith('skip:')) return 'Пропуск · ' + skills[entry.skill].tasks.find(([id]) => id === entry.kind.slice(5))[1];
-    return entry.kind === 'quest' ? entry.title : skills[entry.skill].tasks.find(([id]) => id === entry.kind)?.[1] || 'Пропуск';
+    return ['quest','annual'].includes(entry.kind) ? entry.title : skills[entry.skill].tasks.find(([id]) => id === entry.kind)?.[1] || 'Пропуск';
   }
   function render() {
     const cards = el('questSkills'), journal = el('questJournal');
@@ -64,7 +111,14 @@
       progress.max = 60;
       progress.value = total % 60;
       progress.setAttribute('aria-label', info.name + ' · опыт до следующего уровня');
-      card.append(txt('strong', info.name), txt('span', 'Ур. ' + (levels + 1) + ' · ' + total % 60 + '/60 XP'), progress);
+      const select = txt('button', info.name);
+      select.type = 'button';
+      select.onclick = () => {
+        skill.value = id;
+        updateTasks();
+        el('questKind').focus();
+      };
+      card.append(select, txt('span', 'Ур. ' + (levels + 1) + ' · ' + total % 60 + '/60 XP'), progress);
       if (id === 'english') {
         const breakdown = txt('details', '');
         breakdown.append(txt('summary', 'Четыре навыка'));
@@ -79,6 +133,7 @@
       cards.append(card);
     }
     el('questLevel').textContent = 'Уровень ' + (Math.floor(upgrades / 3) + 1);
+    el('questLevelProgress').value = upgrades % 3;
     el('questNext').textContent = 'Повышения навыков до следующего уровня · ' + upgrades % 3 + '/3';
     if (!entries.length) journal.append(txt('p', 'Здесь появятся твои достижения.'));
     for (const row of [...entries].reverse().sort((a, b) => b.day.localeCompare(a.day))) {
@@ -93,6 +148,7 @@
           status.textContent = 'Запись удалена, опыт пересчитан.';
         }
       };
+      remove.hidden = row.kind === 'annual';
       item.append(txt('strong', row.day.split('-').reverse().join('.') + ' · ' + skills[row.skill].name),
         txt('p', taskName(row) + detail + ' · ' + (xp(row)>=0?'+':'') + xp(row) + ' XP'), remove);
       if (row.note) item.append(txt('p', row.note));
@@ -175,6 +231,10 @@
     }
   }
   retry.onclick = loadTasks;
+  drawAvatar();
+  if (!entries.some(row => row.kind === 'annual')) {
+    save([...entries, ...annualAwards.map(award => ({...award, kind:'annual', day:'2026-12-01'}))]);
+  }
   updateTasks();
   render();
   loadTasks();

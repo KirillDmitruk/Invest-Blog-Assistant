@@ -70,7 +70,7 @@
 </style>
 <link rel="stylesheet" href="/static/hub-theme.css">
 <link rel="stylesheet" href="/static/assets.css?v=portfolio-chart-ux">
-<link rel="stylesheet" href="/static/daily-calendar.css?v=20261123-1"><link rel="stylesheet" href="/static/life-quest.css"></head>
+<link rel="stylesheet" href="/static/daily-calendar.css?v=20261123-1"><link rel="stylesheet" href="/static/life-quest.css?v=pixel-rpg"></head>
 <body>
 <div class="shell">
 <aside class="sidebar">
@@ -101,13 +101,13 @@
 <section class="section active" id="page-home">
  <section class="quest card" aria-labelledby="questTitle">
   <header class="quest-hero">
-   <div class="quest-avatar" aria-hidden="true">⚔</div>
-   <div><h2 id="questTitle">Жизнь как игра</h2><strong id="questLevel"></strong><p id="questNext"></p></div>
+   <div class="quest-avatar"><canvas id="questAvatar" width="24" height="24" role="img" aria-label="Пиксельный персонаж в плаще со щитом"></canvas></div>
+   <div><h2 id="questTitle">Жизнь как игра</h2><strong id="questLevel"></strong><p id="questNext"></p><progress id="questLevelProgress" max="3" aria-label="Прогресс уровня персонажа"></progress></div>
   </header>
-  <div id="questSkills" class="quest-skills"></div><section class="quest-week" aria-labelledby="questWeekTitle"><div class="toolbar"><h3 id="questWeekTitle">Задания недели</h3><button type="button" id="questRetry" hidden>Повторить</button></div><p id="questWeekStatus" role="status" class="hint"></p><div id="questTasks"></div></section>
+  <div class="quest-skill-panel"><h3>Навыки персонажа</h3><div id="questSkills" class="quest-skills"></div></div><section class="quest-week" aria-labelledby="questWeekTitle"><div class="toolbar"><h3 id="questWeekTitle">Задания недели</h3><button type="button" id="questRetry" hidden>Повторить</button></div><p id="questWeekStatus" role="status" class="hint"></p><div id="questTasks"></div></section>
   <div class="quest-columns">
    <form id="questForm" class="goal-form">
-    <h3>Записать достижение</h3>
+    <h3>Журнал действий</h3>
     <label>Навык<select id="questSkill"></select></label>
     <label>Дата<input id="questDate" type="date" required></label>
     <label>Задание<select id="questKind"></select></label>
@@ -116,7 +116,7 @@
     <div class="goal-actions"><button type="submit">Записать</button></div>
     <p id="questStatus" class="hint quest-wide" role="status"></p>
    </form>
-   <div><h3>Журнал</h3><div id="questJournal"></div><p id="questRecord" class="hint"></p></div>
+   <div><h3>История опыта</h3><div id="questJournal"></div><p id="questRecord" class="hint"></p></div>
   </div>
   <details><summary>Как начисляется опыт</summary><p class="hint">Обычная практика — 12 XP. Синди — 12 XP и ещё 2 за круг, до 20 дополнительных XP. Зарядка — 4 XP за утро, одной записью за неделю. Пропуск отнимает 8 XP у выбранного навыка. При потере опыта уровень может снизиться. Каждые 60 XP повышают навык. Каждые три повышения навыков дают уровень персонажа. Журнал хранится в этом браузере.</p></details>
  </section>
@@ -1708,4 +1708,4 @@ async function load(){try{
   }}
 window.addEventListener('load',load);
 setInterval(()=>{if(state.page==='placements')refreshPlacements()},60000);
-</script><script src="/static/assets.js?v=portfolio-chart-ux"></script><script src="/static/daily-calendar.js?v=20261123-1"></script><script src="/static/demo-equity.js?v=20261125-split"></script><script src="/static/demo-history.js?v=20261127-1"></script><script src="/static/trading.js?v=20261202-win-rate"></script><script src="/static/news-ui.js"></script><script src="/static/paper-perps.js?v=20261202-win-rate"></script><script src="/static/benchmarks.js?v=berkshire-tracking-20261202"></script><script src="/static/workspace.js?v=life-quest"></script><script src="/static/life-quest.js"></script></body></html>
+</script><script src="/static/assets.js?v=portfolio-chart-ux"></script><script src="/static/daily-calendar.js?v=20261123-1"></script><script src="/static/demo-equity.js?v=20261125-split"></script><script src="/static/demo-history.js?v=20261127-1"></script><script src="/static/trading.js?v=20261202-win-rate"></script><script src="/static/news-ui.js"></script><script src="/static/paper-perps.js?v=20261202-win-rate"></script><script src="/static/benchmarks.js?v=berkshire-tracking-20261202"></script><script src="/static/workspace.js?v=life-quest"></script><script src="/static/life-quest.js?v=pixel-rpg"></script></body></html>
