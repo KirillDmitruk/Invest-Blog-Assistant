@@ -221,7 +221,7 @@
  <div class="card metric"><div class="name">Т‑Инвестиции</div><div class="value" id="brokerTotal">—</div><div class="help" id="brokerShare">Доля в общем капитале</div></div>
  <div class="card metric"><div class="name">Получено купонов</div><div class="value" id="couponTotal">—</div><div class="help">Т‑Инвестиции · доступные 12 месяцев</div></div>
  <div class="card metric"><div class="name">Получено дивидендов</div><div class="value" id="dividendTotal">—</div><div class="help">Т‑Инвестиции и учтённые начисления Walt</div></div>
- <div class="card wide"><div class="toolbar"><h2>Динамика за <span id="historyYear">год</span></h2><select id="historyScope" aria-label="Какой портфель показать на графике"><option value="combined">Весь капитал</option><option value="tinvest">Т‑Инвестиции</option></select></div><div class="chart"><canvas id="history"></canvas></div><p class="hint" id="historyHint"></p><div id="historyWarnings"></div></div>
+ <div class="card wide"><div class="toolbar"><h2><span id="historyYear">Динамика капитала</span></h2><select id="historyScope" aria-label="Какой портфель показать на графике"><option value="combined">Весь капитал</option><option value="tinvest">Т‑Инвестиции</option></select></div><div class="chart"><canvas id="history"></canvas></div><p class="hint" id="historyHint"></p><div id="historyWarnings"></div></div>
  <div class="card side"><h2>Структура всего портфеля</h2><div class="chart"><canvas id="composition"></canvas></div><p class="hint" id="compositionHint"></p></div>
  <div class="card half income-source">
   <h2>Купоны и дивиденды · Т‑Инвестиции</h2>
@@ -766,7 +766,7 @@ const capitalClasses={shares:'Акции и фонды акций',bonds:'Обл
 function renderCapitalHistory(){
  const a=state.overview,c=state.capital;
  if(!c)return;
- el('historyYear').textContent=c.from.slice(0,4)+' год';
+ el('historyYear').textContent='Динамика за '+c.from.slice(0,4)+' год';
  const days=[];
  for(let stamp=Date.parse(c.from);stamp<=Date.parse(c.to);stamp+=86400000)
    days.push(new Date(stamp).toISOString().slice(0,10));
@@ -785,12 +785,19 @@ function renderCapitalHistory(){
   if(!predicted.size)explain.append(alertNode('Для этого года доступны только сохранённые снимки.'));
   return;
  }
- const actual=new Map(c.history.map(x=>[x.day,Number(x.total)]));
- const datasets=[{label:'Весь капитал, ₽',data:days.map(day=>actual.get(day)??null),
-   borderColor:COLORS[1],pointRadius:3,spanGaps:true}];
- if(c.baseline)datasets.push({label:'Стартовая оценка, ₽',data:days.map(day=>day===c.baseline.day?Number(c.baseline.total):null),
-   borderColor:COLORS[2],pointRadius:5,showLine:false});
- chart('history','line',days,datasets);
+ const actual=new Map(c.history.filter(row=>row.day>='2026-11-25')
+   .map(row=>[row.day,Number(row.total)]));
+ const snapshotDays=[...actual.keys()].sort();
+ const first=snapshotDays[0];
+ const last=snapshotDays.at(-1);
+ const chartDays=[];
+ if(first){
+  for(let stamp=Date.parse(first);stamp<=Date.parse(last);stamp+=86400000)
+    chartDays.push(new Date(stamp).toISOString().slice(0,10));
+ }
+ el('historyYear').textContent=first?'Динамика с '+shortDate(first)+'.'+first.slice(0,4):'Динамика капитала';
+ chart('history','line',chartDays,[{label:'Весь капитал, ₽',data:chartDays.map(day=>actual.get(day)??null),
+   borderColor:COLORS[1],pointRadius:3,spanGaps:true}]);
  el('historyHint').textContent='Сохранённые оценки всех активов. Изменение капитала учитывает пополнения и выводы.';
  if(actual.size<2)explain.append(alertNode('Оценок всего капитала пока мало. График дополнится по мере накопления снимков.'));
 }
