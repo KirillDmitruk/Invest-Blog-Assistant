@@ -166,7 +166,9 @@ class PaperEngine:
         if sum(p['group']==group(symbol) for p in s['positions'].values())>=limits['group_positions']:return False
         if quote['symbol']!=symbol or quote.get('active') is not True or not -120<=now-quote['at']<=120:raise ValueError('Invalid entry quote')
         now=max(now,quote['at'])
-        price=num(quote['price']);step=num(quote['step']);leverage=min(limits['leverage'],int(quote['max_leverage']))
+        price=num(quote['price']);step=num(quote['step'])
+        leverage_cap=4 if symbol=='BTC' else limits['leverage']
+        leverage=min(leverage_cap,int(quote['max_leverage']))
         if price<=0 or step<=0 or leverage<1:raise ValueError('Invalid contract')
         direction=1 if side=='long' else -1;entry=price*(1+direction*num(limits['slippage']))
         stop=entry*(1-direction*num(limits['stop_pct'])/100);take=entry*(1+direction*num(limits['take_pct'])/100)
