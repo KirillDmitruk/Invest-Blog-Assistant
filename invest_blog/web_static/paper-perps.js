@@ -67,9 +67,12 @@
     }
    }
    if(watch?.price){
+    const timing={short:'локальный пробой вниз удерживается',long:'локальный пробой вверх удерживается',
+      wait:'ждать, цена остаётся в диапазоне или вернулась в него',
+      unavailable:'ждать, минутные данные неполные'};
     const checked=new Date(watch.at*1000).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'});
     btcStatus.append(document.createElement('br'),document.createTextNode(
-      'BTC · цена маркировки Lighter '+usd(Number(watch.price))+' · '+checked+' МСК'+(watch.stale?' · обновление недоступно':'')));
+      'BTC · цена маркировки Lighter '+usd(Number(watch.price))+' · '+checked+' МСК'+(watch.stale?' · обновление недоступно':watch.timing?' · '+timing[watch.timing]:'')));
    }
    const stats=el('paperStats');stats.replaceChildren();
    for(const [label,value] of [['Капитал',usd(s.equity)],['Результат от старта',usd(Number(s.equity)-10000)],['Свободно',usd(s.free??10000)],['Позиции',Object.keys(s.positions).length+' / 4']]){const d=txt('div','');d.className='paper-stat';if(label==='Результат от старта')d.classList.add(Number(s.equity)>=10000?'paper-gain':'paper-loss');d.append(txt('span',label),txt('strong',value));stats.append(d)}

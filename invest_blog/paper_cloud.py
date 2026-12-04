@@ -125,7 +125,38 @@ def monitor_btc(state, packet, market, now):
     except Exception:
         state['btc_watch'] = {**previous, 'market_id': market_id, 'stale': True}
         return
-    state['btc_watch'] = {'market_id': market_id, 'price': quote['price'], 'at': quote['at']}
+    watch = {'market_id': market_id, 'price': quote['price'], 'at': quote['at']}
+    state['btc_watch'] = watch
+    end = int(now // 60) * 60
+    try:
+        bars = market.bars(market_id, end - 15 * 60, now)
+        if [bar['t'] for bar in bars] != list(range(end - 15 * 60, end, 60)):
+            raise ValueError('Incomplete minute history')
+        low = min(num(bar['l']) for bar in bars[:-5])
+        high = max(num(bar['h']) for bar in bars[:-5])
+        close, mark = num(bars[-1]['c']), num(quote['price'])
+        if mark <= 0 or low <= 0 or high < low:
+            raise ValueError('Invalid minute prices')
+        watch['timing'] = (
+            'short' if max(close, mark) < low else
+            'long' if min(close, mark) > high else 'wait'
+        )
+        watch['closed_at'] = end
+    except Exception:
+        watch['timing'] = 'unavailable'
+
+
+def apply_btc_timing_gate(packet, watch):
+    """The minute setup can veto a BTC entry but cannot create a signal."""
+    if not packet:
+        return
+    for row in packet['rows']:
+        if row['symbol'] != 'BTC' or row['side'] not in ('short', 'long'):
+            continue
+        if watch.get('stale') or watch.get('timing') != row['side']:
+            row.setdefault('entry_blockers', []).append(
+                'Свежие минутные свечи и цена BTC не подтвердили вход.'
+            )
 
 
 def main():
@@ -138,8 +169,9 @@ def main():
         if activate_v2(previous,now):store.save(previous)
         engine=PaperEngine(previous);packet=latest_report(now)
         market=PublicPaperMarket()
-        engine.cycle(packet,market,now)
         monitor_btc(engine.state,packet,market,now)
+        apply_btc_timing_gate(packet,engine.state.get('btc_watch') or {})
+        engine.cycle(packet,market,now)
         notify=now-float(previous.get('last_notification_at',0))>=7200 or bool(engine.changes) or engine.state.get('warnings',[])!=previous.get('warnings',[]) or engine.state.get('paused')!=previous.get('paused');tag=str(int(now))
         if notify:engine.state['last_notification_at']=now;engine.state['notifications'][tag]='attempted';engine.state['notifications']=dict(list(engine.state['notifications'].items())[-100:])
         store.save(engine.state) # Persist all virtual actions and send intent before Telegram.
