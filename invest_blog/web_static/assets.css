@@ -281,10 +281,5 @@
 .allocation-split[hidden] { display: none; }
 .allocation-split span:first-child { background: #ffc783; transition: width .18s ease; }
 .allocation-split span:last-child { background: #68dbb8; flex: 1; }
-#page-allocation .allocation-monthly { border-top: 2px solid #a68ce2; }
-#page-allocation .allocation-contributions { margin: 14px 0; background: #192b43; }
 #page-allocation .goal-actions { flex-wrap: wrap; margin-top: 12px; }
-#page-allocation #walletStandaloneAmount {
-  background: #0c1d2c; border: 1px solid #365269; color: #e7f1ff; border-radius: 8px; padding: 9px;
-}
 @media (prefers-reduced-motion: reduce) { .allocation-split span:first-child { transition: none; } }
