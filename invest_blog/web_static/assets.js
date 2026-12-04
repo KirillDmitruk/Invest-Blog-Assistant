@@ -146,6 +146,51 @@
   let savedFx=fxSnapshot();
   const dirty=()=>snapshot()!==saved;
   const canReplace=()=>!dirty()||confirm('Есть несохранённые изменения позиции Walt. Заменить их?');
+  const privacyPages=[el('page-assets'),el('page-walt')];
+  const privacyKey='content-hub:hide-portfolio-amounts';
+  const privacyButton=txt('button','');
+  privacyButton.type='button';
+  privacyButton.className='portfolio-privacy';
+  privacyButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><path class="portfolio-eye-slash" d="m3 3 18 18"/></svg>';
+  document.querySelector('.top .status').before(privacyButton);
+  let privateAmounts=false;
+  try{privateAmounts=localStorage.getItem(privacyKey)==='true';}catch{}
+  const maskedTexts=new Map();
+  const moneyText=/[+−-]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[,.]\d+)?[ \u00a0\u202f]*(?:₽|\$|€|USDT\b|USDC\b|USD\b|RUB\b)/gu;
+  const observer=new MutationObserver(maskAmounts);
+  function maskAmounts(){
+    observer.disconnect();
+    for(const node of maskedTexts.keys())if(!node.isConnected)maskedTexts.delete(node);
+    for(const page of privacyPages){
+      const walker=document.createTreeWalker(page,NodeFilter.SHOW_TEXT);
+      while(walker.nextNode()){
+        const node=walker.currentNode, value=node.nodeValue;
+        const masked=value.replace(moneyText,'****');
+        if(masked!==value){maskedTexts.set(node,value);node.nodeValue=masked;}
+      }
+      observer.observe(page,{subtree:true,childList:true,characterData:true});
+    }
+  }
+  function updatePrivacy(){
+    privacyButton.hidden=!privacyPages.some(page=>page.classList.contains('active'));
+    privacyButton.setAttribute('aria-label',privateAmounts?'Показать суммы':'Скрыть суммы');
+    privacyButton.title=privacyButton.getAttribute('aria-label');
+    privacyButton.setAttribute('aria-pressed',String(privateAmounts));
+    privacyPages.forEach(page=>page.classList.toggle('portfolio-private',privateAmounts));
+    if(privateAmounts)maskAmounts();
+    else{
+      observer.disconnect();
+      for(const [node,value] of maskedTexts)if(node.isConnected)node.nodeValue=value;
+      maskedTexts.clear();
+    }
+  }
+  privacyButton.onclick=()=>{
+    privateAmounts=!privateAmounts;
+    try{localStorage.setItem(privacyKey,String(privateAmounts));}catch{}
+    updatePrivacy();
+  };
+  document.addEventListener('workspacechange',updatePrivacy);
+  updatePrivacy();
   const usd=v=>v===null||v===undefined?'Нет полной оценки':new Intl.NumberFormat('ru-RU',{style:'currency',currency:'USD'}).format(Number(v));
   const feedback=(id,message,bad=false)=>el(id).replaceChildren(alertNode(message,bad?'warning':'info'));
   const decimal=id=>el(id).value.trim().replace(/\s/g,'').replace(',','.').replace('−','-');

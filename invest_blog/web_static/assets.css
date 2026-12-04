@@ -249,3 +249,20 @@
   pointer-events: none;
 }
 .capital-tooltip[hidden] { display: none; }
+
+.portfolio-privacy {
+  display: grid;
+  place-items: center;
+  flex: 0 0 38px;
+  height: 38px;
+  margin-left: auto;
+  border: 1px solid #587192;
+  border-radius: 10px;
+  background: #19283c;
+  color: #d7edff;
+  cursor: pointer;
+}
+.portfolio-privacy[hidden] { display: none; }
+.portfolio-privacy svg { width: 21px; height: 21px; }
+.portfolio-privacy[aria-pressed="false"] .portfolio-eye-slash { display: none; }
+.portfolio-private .chart:has(canvas#history) { visibility: hidden; }
