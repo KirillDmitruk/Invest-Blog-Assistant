@@ -8,7 +8,7 @@
   const groups = [
     ['home', '⌂ Главная', ['home']],
     ['analytics', '◫ Аналитика', ['performance']],
-    ['portfolio', '▤ Портфель', ['assets', 'walt', 'bonds', 'risk', 'iis']],
+    ['portfolio', '▤ Портфель', ['assets', 'walt', 'bonds', 'risk', 'iis', 'allocation']],
     ['cashflow', '▦ Денежные потоки', ['income', 'calendar']],
     ['trading', '◈ Т-инвестиции демо', ['trading']],
     ['paper', '◈ Walt демо', ['paper']],
@@ -48,7 +48,7 @@
   showPage = function(page) {
     if(page==='overview')page='assets';
     if(['editorial','desk','content','creator'].includes(page))page='home';
-    if(['strategy','goals','allocation'].includes(page))page='assets';
+    if(['strategy','goals'].includes(page))page='assets';
     if(page==='berkshire')el('berkshireAnalytics').open=true;
     if(page==='benchmark'||page==='berkshire')page='performance';
     if(['placements','walt-agent'].includes(page))page='home';

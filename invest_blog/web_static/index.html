@@ -69,7 +69,7 @@
 @media(max-width:760px){.creator-projects{grid-template-columns:1fr}.creator-entry{align-items:flex-start;flex-direction:column}}
 </style>
 <link rel="stylesheet" href="/static/hub-theme.css">
-<link rel="stylesheet" href="/static/assets.css?v=balance-privacy-label">
+<link rel="stylesheet" href="/static/assets.css?v=allocation">
 <link rel="stylesheet" href="/static/daily-calendar.css?v=20261123-1"><link rel="stylesheet" href="/static/life-quest.css?v=pixel-portrait"></head>
 <body>
 <div class="shell">
@@ -158,14 +158,28 @@
  </div>
 </section>
 <section class="section" id="page-allocation">
-<div class="card full" style="margin-bottom:16px"><h2>Месячный инвестиционный план</h2>
+<div class="grid">
+ <div class="card full allocation-hero"><h2>Калькулятор распределения</h2><p class="hint">Введи новое поступление и выбери, накоплена ли подушка.</p>
+  <div class="goal-form" style="margin-top:16px">
+   <label>Сумма к распределению, ₽<input id="allocAmount" type="number" min="0" max="1000000000000" step="0.01" value="100000" inputmode="decimal"></label>
+   <label>Состояние подушки<select id="allocStatus"><option value="building">Ещё коплю (40% в подушку)</option><option value="funded">6 месяцев накоплено (10% в подушку)</option><option value="auto">Рассчитать по расходам и накоплениям</option></select></label>
+   <label class="alloc-auto">Ежемесячные расходы, ₽<input id="allocExpenses" type="number" min="0" max="1000000000000" step="0.01" value="30000"></label>
+   <label class="alloc-auto">Уже в подушке, ₽<input id="allocSavings" type="number" min="0" max="1000000000000" step="0.01" value="0"></label>
+  </div><div id="allocError"></div><p class="hint" id="allocStatusInfo"></p><div id="allocSplitBar" class="allocation-split" aria-hidden="true"><span></span><span></span></div>
+ </div>
+ <div class="card metric allocation-reserve"><div class="name">В финансовую подушку</div><div class="value" id="allocReserve">—</div><div class="help" id="allocReservePercent">—</div></div>
+ <div class="card metric allocation-invest"><div class="name">На инвестиции</div><div class="value" id="allocInvest">—</div><div class="help">Все пять секторов вместе</div></div>
+ <div class="card metric"><div class="name">Рынок РФ</div><div class="value" id="allocRus">—</div><div class="help">20% инвестиционной суммы</div></div>
+ <div class="card metric"><div class="name">Зарубежные активы</div><div class="value" id="allocForeign">—</div><div class="help">45% инвестиционной суммы</div></div>
+ <div class="card full"><h2>Распределение по секторам</h2><div class="scroll" id="allocSectors"></div></div>
+ <div class="card full allocation-monthly"><h2>Месячный инвестиционный план</h2>
 <p class="hint">Добавляй поступления по мере получения денег → формируй план на следующий месяц из накопленной суммы → отмечай покупки. Сохранённый план и галочки хранятся в SQLite. Курс USD/RUB — официальный курс Банка России на дату формирования плана, не курс фактической покупки USD.</p>
 <div class="goal-form" style="margin-top:12px">
 <label>Месяц<input type="month" id="monthlyMonth"></label>
 <label>Накоплено для плана, ₽<input type="number" readonly value="0" id="monthlyAmount"></label>
 <label>Финансовая подушка<select id="monthlyCushion"><option value="building">Коплю — 40%</option><option value="funded">Накоплена — 10%</option></select></label>
 </div>
-<div class="card" style="margin:14px 0;padding:14px"><h3>Копилка на выбранный месяц</h3>
+<div class="card allocation-contributions"><h3>Копилка на выбранный месяц</h3>
 <p class="hint">Любые поступления в разные дни. Рекомендуем выбирать следующий месяц: накопленные средства распределятся при закрытии месяца. После формирования плана история блокируется.</p>
 <div class="goal-form"><label>Получено, ₽<input id="contribAmount" type="number" min="0.01" step="0.01" placeholder="Например, 5000"></label><label>Дата поступления<input id="contribDate" type="date"></label><label>Комментарий (необязательно)<input id="contribNote" maxlength="200" placeholder="Зарплата, подработка..."></label></div>
 <div class="goal-actions"><button type="button" id="contribAdd">Добавить поступление</button></div>
@@ -174,20 +188,6 @@
 <div class="goal-actions"><button type="button" id="monthlySave">Сформировать план из накоплений</button><button type="button" id="monthlyRefresh">Обновить план</button></div>
 <div id="monthlyMessage"></div><div id="monthlySummary" style="margin-top:14px"></div><div id="monthlyPurchases"></div>
 </div>
-<div class="grid">
- <div class="card full"><h2>Калькулятор распределения</h2><p class="hint">Планирование новых средств, не фактическая структура портфеля. Покупки и переводы автоматически не выполняются.</p>
-  <div class="goal-form" style="margin-top:16px">
-   <label>Сумма к распределению, ₽<input id="allocAmount" type="number" min="0" max="1000000000000" step="0.01" value="100000" inputmode="decimal"></label>
-   <label>Состояние подушки<select id="allocStatus"><option value="building">Ещё коплю (40% в подушку)</option><option value="funded">6 месяцев накоплено (10% в подушку)</option><option value="auto">Рассчитать по расходам и накоплениям</option></select></label>
-   <label class="alloc-auto">Ежемесячные расходы, ₽<input id="allocExpenses" type="number" min="0" max="1000000000000" step="0.01" value="30000"></label>
-   <label class="alloc-auto">Уже в подушке, ₽<input id="allocSavings" type="number" min="0" max="1000000000000" step="0.01" value="0"></label>
-  </div><div id="allocError"></div><p class="hint" id="allocStatusInfo"></p>
- </div>
- <div class="card metric"><div class="name">В финансовую подушку</div><div class="value" id="allocReserve">—</div><div class="help" id="allocReservePercent">—</div></div>
- <div class="card metric"><div class="name">На инвестиции</div><div class="value" id="allocInvest">—</div><div class="help">Все пять секторов вместе</div></div>
- <div class="card metric"><div class="name">Рынок РФ</div><div class="value" id="allocRus">—</div><div class="help">20% инвестиционной суммы</div></div>
- <div class="card metric"><div class="name">Зарубежные активы</div><div class="value" id="allocForeign">—</div><div class="help">45% инвестиционной суммы</div></div>
- <div class="card full"><h2>Распределение по секторам</h2><div class="scroll" id="allocSectors"></div></div>
  <div class="card full"><h2>Этап 2 · Telegram Wallet</h2>
   <p class="hint">Независимый расчёт в USD. Вводишь сумму, которая уже находится в Telegram Wallet, и распределяешь её между четырьмя направлениями. На основной калькулятор и план покупки криптовалют это не влияет.</p>
   <label style="display:block;margin:12px 0;max-width:420px">Сумма в Telegram Wallet, $<input id="walletStandaloneAmount" type="number" min="0" max="1000000000000" step="0.01" value="200" inputmode="decimal" style="display:block;width:100%;margin-top:6px"></label>
@@ -436,7 +436,7 @@ const state={overview:null,bonds:null,risk:null,goals:null,editorToken:null,edit
 function table(id,heads,rows){let holder=el(id);let t=document.createElement('table');let h=document.createElement('tr');heads.forEach(x=>h.append(txt('th',x)));t.append(h);if(!rows.length){holder.replaceChildren(txt('p','Нет данных для таблицы.'));return;}rows.forEach(row=>{const tr=document.createElement('tr');row.forEach(value=>tr.append(txt('td',value)));t.append(tr)});holder.replaceChildren(t)}
 function alertNode(message,kind='info'){let d=txt('div',message);d.className='alert'+(kind==='attention'||kind==='warning'?' warning':'');return d}
 function currencyMap(obj){return Object.entries(obj||{}).map(([c,v])=>c==='RUB'?rub(v):num(v)+' '+c).join(' · ')||'—'}
-function showPage(page){state.page=page;if(page==='placements'&&state.placements)refreshPlacements();if(page==='creator')refreshCreator();document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id==='page-'+page));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));let names={overview:'Обзор портфеля',bonds:'Облигации',calendar:'Купонный календарь',income:'Фактические доходы',risk:'Здоровье портфеля',goals:'Финансовые цели',allocation:'Распределение средств',content:'Контент-план',performance:'Доходность и экспорт',placements:'Будущие размещения',home:'Content Hub',tech:'Tech & Gadgets',creator:'Creator Studio'};el('pageTitle').textContent=names[page]||'Content Hub';el('pageDesc').textContent=page==='calendar'?'Ожидаемые купоны по текущему количеству бумаг':page==='income'?'Исполненные выплаты, погашения и пополнения':page==='performance'?'Сравнение доходности по подтверждённым снимкам брокера':page==='placements'?'Новые выпуски, сроки размещения и подготовка черновиков':page==='bonds'?'Состав и характеристики облигационной части':'Долгосрочная структура, денежные потоки и редакторская очередь';requestAnimationFrame(()=>{renderCharts(page);if(page==='performance')renderPerformanceCharts()});}
+function showPage(page){state.page=page;if(page==='placements'&&state.placements)refreshPlacements();if(page==='creator')refreshCreator();document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id==='page-'+page));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));let names={overview:'Обзор портфеля',bonds:'Облигации',calendar:'Купонный календарь',income:'Фактические доходы',risk:'Здоровье портфеля',goals:'Финансовые цели',allocation:'Распределение средств',content:'Контент-план',performance:'Доходность и экспорт',placements:'Будущие размещения',home:'Content Hub',tech:'Tech & Gadgets',creator:'Creator Studio'};el('pageTitle').textContent=names[page]||'Content Hub';el('pageDesc').textContent=page==='allocation'?'Подушка, инвестиции и план на месяц':page==='calendar'?'Ожидаемые купоны по текущему количеству бумаг':page==='income'?'Исполненные выплаты, погашения и пополнения':page==='performance'?'Сравнение доходности по подтверждённым снимкам брокера':page==='placements'?'Новые выпуски, сроки размещения и подготовка черновиков':page==='bonds'?'Состав и характеристики облигационной части':'Долгосрочная структура, денежные потоки и редакторская очередь';requestAnimationFrame(()=>{renderCharts(page);if(page==='performance')renderPerformanceCharts()});}
 document.querySelectorAll('.nav button[data-page]').forEach(btn=>btn.addEventListener('click',()=>showPage(btn.dataset.page)));
 el('iisReviewLink').addEventListener('click',()=>{window.location.href='/iis'});
 document.querySelectorAll('.hub-project').forEach(btn=>btn.addEventListener('click',()=>showPage(btn.dataset.target)));
@@ -534,7 +534,7 @@ let allocLastText='';
 function renderAllocation(){
  const amount=Number(el('allocAmount').value),expenses=Number(el('allocExpenses').value),savings=Number(el('allocSavings').value),mode=el('allocStatus').value;
  document.querySelectorAll('.alloc-auto').forEach(x=>x.style.display=mode==='auto'?'grid':'none');
- const error=el('allocError');error.replaceChildren();
+ const error=el('allocError'),bar=el('allocSplitBar');error.replaceChildren();bar.hidden=true;
  if(!Number.isFinite(amount)||amount<0||amount>1e12||!Number.isFinite(expenses)||expenses<0||!Number.isFinite(savings)||savings<0||(mode==='auto'&&expenses===0)){
   error.append(alertNode('Введите корректные неотрицательные суммы. Для автоматического режима расходы должны быть больше нуля.','warning'));
   ['allocReserve','allocInvest','allocRus','allocForeign'].forEach(id=>el(id).textContent='—');
@@ -551,6 +551,7 @@ function renderAllocation(){
   el('allocStatusInfo').textContent='Цель подушки: '+allocMoney(goal)+'. Уже накоплено: '+allocMoney(saved)+'. Недостаток до цели: '+allocMoney(gap)+'. При достижении цели в рамках суммы остаток распределяется по правилу 10%.';
  } else {reserveCents=Math.round(cents*(mode==='building'?.4:.1));el('allocStatusInfo').textContent=mode==='building'?'Режим накопления: в подушку направляется 40% всей суммы.':'Цель достигнута: в подушку направляется 10% всей суммы.'}
  investCents=cents-reserveCents;
+ if(cents>0){bar.hidden=false;bar.firstElementChild.style.width=(100*reserveCents/cents)+'%';}
  const sectorCents=allocSplit(investCents,allocationGroups.map(x=>x.weight));
  el('allocReserve').textContent=allocMoney(reserveCents);el('allocInvest').textContent=allocMoney(investCents);el('allocRus').textContent=allocMoney(sectorCents[0]);el('allocForeign').textContent=allocMoney(sectorCents[1]);el('allocReservePercent').textContent=mode==='auto'?'По фактической цели':'Доля '+(mode==='building'?40:10)+'%';
  const sectorRows=[],otherRows=[],lines=['Распределение '+allocMoney(cents),'Подушка: '+allocMoney(reserveCents),'Инвестиции: '+allocMoney(investCents)];
@@ -1708,4 +1709,4 @@ async function load(){try{
   }}
 window.addEventListener('load',load);
 setInterval(()=>{if(state.page==='placements')refreshPlacements()},60000);
-</script><script src="/static/assets.js?v=balance-privacy-label"></script><script src="/static/daily-calendar.js?v=20261123-1"></script><script src="/static/demo-equity.js?v=20261125-split"></script><script src="/static/demo-history.js?v=20261127-1"></script><script src="/static/trading.js?v=20261202-win-rate"></script><script src="/static/news-ui.js"></script><script src="/static/paper-perps.js?v=20261202-win-rate"></script><script src="/static/benchmarks.js?v=berkshire-tracking-20261202"></script><script src="/static/workspace.js?v=life-quest"></script><script src="/static/life-quest.js?v=xp-reset"></script></body></html>
+</script><script src="/static/assets.js?v=balance-privacy-label"></script><script src="/static/daily-calendar.js?v=20261123-1"></script><script src="/static/demo-equity.js?v=20261125-split"></script><script src="/static/demo-history.js?v=20261127-1"></script><script src="/static/trading.js?v=20261202-win-rate"></script><script src="/static/news-ui.js"></script><script src="/static/paper-perps.js?v=20261202-win-rate"></script><script src="/static/benchmarks.js?v=berkshire-tracking-20261202"></script><script src="/static/workspace.js?v=allocation"></script><script src="/static/life-quest.js?v=xp-reset"></script></body></html>
