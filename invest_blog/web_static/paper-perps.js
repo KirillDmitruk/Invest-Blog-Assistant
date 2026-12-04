@@ -35,7 +35,8 @@
    el('paperStatus').textContent=(data.message?data.message+' ':'')+(s.last_cycle?'Проверено '+new Date(s.last_cycle*1000).toLocaleString('ru-RU')+'. ':'Первый цикл ещё не завершён. ')+s.reason+(s.strategy_baseline?' Правила '+(s.strategy_version?.includes('-v3-')?'v3':'v2')+' с '+new Date(s.strategy_baseline.at*1000).toLocaleString('ru-RU')+' · результат с обновления '+usd(Number(s.equity)-Number(s.strategy_baseline.equity))+'.':'');
    const comparison=s.idea_comparison;
    const btc=s.btc_signal;
-   ideasPanel.hidden=!comparison&&!btc;
+   const watch=s.btc_watch;
+   ideasPanel.hidden=!comparison&&!btc&&!watch;
    btcStatus.textContent='';
    if(btc){
     const stamp=value=>new Date(value).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})+' МСК';
@@ -64,6 +65,11 @@
      if(context)item.append(document.createTextNode(' — '+context));
      ideasList.append(item);
     }
+   }
+   if(watch?.price){
+    const checked=new Date(watch.at*1000).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'});
+    btcStatus.append(document.createElement('br'),document.createTextNode(
+      'BTC · цена маркировки Lighter '+usd(Number(watch.price))+' · '+checked+' МСК'+(watch.stale?' · обновление недоступно':'')));
    }
    const stats=el('paperStats');stats.replaceChildren();
    for(const [label,value] of [['Капитал',usd(s.equity)],['Результат от старта',usd(Number(s.equity)-10000)],['Свободно',usd(s.free??10000)],['Позиции',Object.keys(s.positions).length+' / 4']]){const d=txt('div','');d.className='paper-stat';if(label==='Результат от старта')d.classList.add(Number(s.equity)>=10000?'paper-gain':'paper-loss');d.append(txt('span',label),txt('strong',value));stats.append(d)}

@@ -111,6 +111,23 @@ def notification(engine):
     return walt_summary(engine.state, engine.changes)
 
 
+def monitor_btc(state, packet, market, now):
+    """Refresh the public BTC mark independently of the trade-signal schedule."""
+    previous = state.get('btc_watch') or {}
+    btc = next((row for row in (packet or {}).get('rows', []) if row['symbol'] == 'BTC'), None)
+    market_id = btc['market_id'] if btc is not None else previous.get('market_id')
+    if market_id is None:
+        return
+    try:
+        quote = market.quote(market_id, now)
+        if quote['symbol'] != 'BTC' or num(quote['price']) <= 0:
+            raise ValueError('Unexpected public BTC quote')
+    except Exception:
+        state['btc_watch'] = {**previous, 'market_id': market_id, 'stale': True}
+        return
+    state['btc_watch'] = {'market_id': market_id, 'price': quote['price'], 'at': quote['at']}
+
+
 def main():
     if os.getenv('TRADING_MODE')!='paper' or os.getenv('PAPER_ENABLED')!='true':raise SystemExit('Paper mode is not enabled.')
     try:
@@ -120,7 +137,9 @@ def main():
             print('Recent virtual crypto cycle already saved; duplicate trigger skipped.');return
         if activate_v2(previous,now):store.save(previous)
         engine=PaperEngine(previous);packet=latest_report(now)
-        engine.cycle(packet,PublicPaperMarket(),now)
+        market=PublicPaperMarket()
+        engine.cycle(packet,market,now)
+        monitor_btc(engine.state,packet,market,now)
         notify=now-float(previous.get('last_notification_at',0))>=7200 or bool(engine.changes) or engine.state.get('warnings',[])!=previous.get('warnings',[]) or engine.state.get('paused')!=previous.get('paused');tag=str(int(now))
         if notify:engine.state['last_notification_at']=now;engine.state['notifications'][tag]='attempted';engine.state['notifications']=dict(list(engine.state['notifications'].items())[-100:])
         store.save(engine.state) # Persist all virtual actions and send intent before Telegram.
