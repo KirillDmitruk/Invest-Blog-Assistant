@@ -251,11 +251,11 @@
 .capital-tooltip[hidden] { display: none; }
 
 .portfolio-privacy {
-  display: grid;
-  place-items: center;
-  flex: 0 0 38px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   height: 38px;
-  margin-left: auto;
+  padding-inline: 10px;
   border: 1px solid #587192;
   border-radius: 10px;
   background: #19283c;

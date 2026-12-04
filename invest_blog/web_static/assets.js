@@ -152,7 +152,8 @@
   privacyButton.type='button';
   privacyButton.className='portfolio-privacy';
   privacyButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><path class="portfolio-eye-slash" d="m3 3 18 18"/></svg>';
-  document.querySelector('.top .status').before(privacyButton);
+  const privacyLabel=txt('span','');
+  privacyButton.append(privacyLabel);
   let privateAmounts=false;
   try{privateAmounts=localStorage.getItem(privacyKey)==='true';}catch{}
   const maskedTexts=new Map();
@@ -172,9 +173,14 @@
     }
   }
   function updatePrivacy(){
-    privacyButton.hidden=!privacyPages.some(page=>page.classList.contains('active'));
+    const page=privacyPages.find(section=>section.classList.contains('active'));
+    privacyButton.hidden=!page;
+    if(page){
+      const anchor=page.id==='page-assets'?el('capitalByMarkets'):el('waltOverview');
+      if(privacyButton.parentElement!==anchor.parentElement)anchor.before(privacyButton);
+    }
     privacyButton.setAttribute('aria-label',privateAmounts?'Показать суммы':'Скрыть суммы');
-    privacyButton.title=privacyButton.getAttribute('aria-label');
+    privacyLabel.textContent=privacyButton.getAttribute('aria-label');
     privacyButton.setAttribute('aria-pressed',String(privateAmounts));
     privacyPages.forEach(page=>page.classList.toggle('portfolio-private',privateAmounts));
     if(privateAmounts)maskAmounts();
