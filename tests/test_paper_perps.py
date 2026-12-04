@@ -51,7 +51,7 @@ def test_ranked_candidate_gets_the_last_virtual_slot():
 @pytest.mark.parametrize('side',['long','short'])
 def test_entry_fee_risk_caps_and_signal_dedup(side):
     e,m=opened(side);p=e.state['positions']['1']
-    assert num(p['risk'])<=100 and p['leverage']==4
+    assert num(p['risk'])<=100 and p['leverage']==5
     assert num(p['margin'])<=2500 and num(e.state['cash'])<10000
     e.cycle(report(side=side),m,NOW);assert len(e.state['positions'])==1 and len(e.state['seen'])==1
     assert len([x for x in e.state['events'] if x['kind']=='open'])==1
