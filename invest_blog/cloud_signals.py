@@ -87,6 +87,7 @@ def scan(store,session=None,clock=time.time,sleep=time.sleep):
         try:
             h=history.load({'contract_id':market['market_id'],'base_asset':market['symbol']})
             m=indicator_series(h['bars'])[-1];side=technical_side(m);scenario=describe(h['bars']);blockers=[]
+            m['change_1h_pct']=(h['bars'][-1]['c']/h['bars'][-2]['c']-1)*100
             volume=sum(b['V'] for b in h['bars'][-24:])
             if side=='wait':blockers.append('EMA/RSI и суточный/недельный импульс не дали входа')
             if abs(m['change_24h_pct'])>=10:blockers.append('суточное изменение от 10%')
@@ -114,7 +115,13 @@ def review(packet,account,token,session=None):
         packet['ai']={'status':'unavailable','reviewed':0,'diagnostic':{'stage':'configuration','kind':'credential_format'},
             'note':'Проверь формат Cloudflare Secrets: Account ID и токен одной строкой. Значения скрыты.'}
         return
-    candidates=display_rows(packet['rows']);used={r['market_id'] for r in candidates}
+    # Reserve one review slot for BTC, including technical wait scenarios.
+    candidates = [row for row in focus(packet['rows']) if row['symbol'] == 'BTC'][:1]
+    used = {row['market_id'] for row in candidates}
+    for row in display_rows(packet['rows']):
+        if row['market_id'] not in used:
+            candidates.append(row)
+            used.add(row['market_id'])
     for row in focus(packet['rows']):
         if len(candidates)>=8:break
         if row['market_id'] not in used:candidates.append(row);used.add(row['market_id'])

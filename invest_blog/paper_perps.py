@@ -225,6 +225,15 @@ class PaperEngine:
             ranked = compare_ideas(packet['rows'])
             rows_by_market = {row['market_id']: row for row in packet['rows']}
             s['idea_comparison'] = {'at': report_id, 'ideas': ranked[:3]}
+            btc = next((row for row in packet['rows'] if row['symbol'] == 'BTC'), None)
+            s['btc_signal'] = {'at': report_id, 'available': btc is not None}
+            if btc is not None:
+                s['btc_signal'].update(
+                    cutoff=btc.get('cutoff'), side=btc['side'],
+                    hour_change=btc.get('metrics', {}).get('change_1h_pct'),
+                    blockers=btc.get('entry_blockers', []),
+                    ai=btc.get('ai_review'),
+                )
             eligible = len(ranked)
             for idea in ranked:
                 row = rows_by_market[idea['market_id']]

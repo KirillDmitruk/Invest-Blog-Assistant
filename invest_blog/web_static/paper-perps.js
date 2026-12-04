@@ -7,7 +7,8 @@
   chartPanel.classList.add('demo-chart-panel');positionsPanel.before(accountSplit);accountSplit.append(positionsPanel,chartPanel);
  const ideasPanel=txt('section','');ideasPanel.className='paper-card';
  const ideasList=txt('ol','');const ideasStatus=txt('p','');ideasStatus.className='paper-muted';
- ideasPanel.append(txt('h2','Сравнение идей'),ideasStatus,ideasList);
+ const btcStatus=txt('p','');btcStatus.className='paper-muted';
+ ideasPanel.append(txt('h2','Сравнение идей'),btcStatus,ideasStatus,ideasList);
  ideasPanel.hidden=true;accountSplit.before(ideasPanel);
  (el('page-walt-agent')||el('page-trading')||el('page-overview')).after(page);
  const button=txt('button','◈ Walt демо');button.dataset.page='paper';button.onclick=()=>{showPage('paper');refresh()};document.querySelector('.nav').append(button);
@@ -33,7 +34,22 @@
    if(age===null||age>10){const warning=txt('p','⚠ '+(age===null?'Первый облачный расчёт ещё не получен.':'Расчёт старше 10 минут. Облачный запуск задерживается; это не текущая цена.')+' Кнопка загружает снимок и не запускает торговый цикл.');warning.className='demo-stale-note';freshness.append(warning)}
    el('paperStatus').textContent=(data.message?data.message+' ':'')+(s.last_cycle?'Проверено '+new Date(s.last_cycle*1000).toLocaleString('ru-RU')+'. ':'Первый цикл ещё не завершён. ')+s.reason+(s.strategy_baseline?' Правила '+(s.strategy_version?.includes('-v3-')?'v3':'v2')+' с '+new Date(s.strategy_baseline.at*1000).toLocaleString('ru-RU')+' · результат с обновления '+usd(Number(s.equity)-Number(s.strategy_baseline.equity))+'.':'');
    const comparison=s.idea_comparison;
-   ideasPanel.hidden=!comparison;
+   const btc=s.btc_signal;
+   ideasPanel.hidden=!comparison&&!btc;
+   btcStatus.textContent='';
+   if(btc){
+    const stamp=value=>new Date(value).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})+' МСК';
+    const rejection=s.entry_rejections?.find(row=>row.symbol==='BTC');
+    const aiReasons={trend_unclear:'неоднозначный тренд',news_risk:'новостной риск',data_uncertainty:'недостаточно данных',
+      countertrend:'движение против тренда',weak_volume:'слабый объём',exhaustion:'движение теряет импульс'};
+    const reason=btc.blockers?.join(', ')||rejection?.reason||
+      (btc.ai?.accept?'идея подтверждена ИИ':aiReasons[btc.ai?.reason]||'нет подтверждения ИИ');
+    const move=btc.hour_change==null?'':' · '+btc.hour_change.toLocaleString('ru-RU',{signDisplay:'exceptZero',maximumFractionDigits:2})+'% за час';
+    const cutoff=btc.cutoff?'Свеча до '+stamp(btc.cutoff*1000):'Обзор '+stamp(btc.at);
+    const side=btc.side==='short'?'шорт':btc.side==='long'?'лонг':'ожидание';
+    btcStatus.textContent=btc.available?'BTC · '+side+' · '+cutoff+move+' · '+reason:
+      'BTC · в обзоре '+stamp(btc.at)+' нет подтверждённых данных.';
+   }
    ideasList.replaceChildren();
    if(comparison){
     ideasStatus.textContent=comparison.ideas.length
