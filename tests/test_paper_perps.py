@@ -136,3 +136,19 @@ def test_saved_cycle_value_wins_over_earlier_strategy_baseline():
     s=initial();s['strategy_baseline']={'at':100,'equity':'10000'};s['equity_history']=[{'at':100,'equity':'9990'}]
     record_equity(s,200)
     assert next(r for r in s['equity_history'] if r['at']==100)['equity']=='9990'
+
+
+def test_btc_study_uses_closed_windows_and_separate_accounts():
+    from invest_blog.paper_cloud import btc_window_direction, run_btc_study
+
+    end = 3600
+    bars = [{'t': t, 'c': '101', 'l': '100', 'h': '103'} for t in range(0, end, 60)]
+    bars[-1]['c'] = '98'
+    assert btc_window_direction(bars, num('99'), end, 5) == 'short'
+    assert btc_window_direction(bars, num('101'), end, 15) == 'wait'
+    assert btc_window_direction(bars[:-1], num('99'), end, 15) == 'unavailable'
+    state = initial()
+    run_btc_study(state, None, None, end)
+    assert set(state['btc_timing_study']) == {'control', '5m', '15m'}
+    assert state['last_cycle'] is None
+    assert all(account['last_cycle'] == end for account in state['btc_timing_study'].values())

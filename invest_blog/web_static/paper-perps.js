@@ -9,7 +9,8 @@
  const ideasList=txt('ol','');const ideasStatus=txt('p','');ideasStatus.className='paper-muted';
  const btcStatus=txt('p','');btcStatus.className='paper-muted';
  const experiment=txt('p','');experiment.className='paper-muted';
- ideasPanel.append(txt('h2','Сравнение идей'),btcStatus,ideasStatus,ideasList,experiment);
+ const timingStudy=txt('div','');
+ ideasPanel.append(txt('h2','Сравнение идей'),btcStatus,ideasStatus,ideasList,experiment,timingStudy);
  ideasPanel.hidden=true;accountSplit.before(ideasPanel);
  (el('page-walt-agent')||el('page-trading')||el('page-overview')).after(page);
  const button=txt('button','◈ Walt демо');button.dataset.page='paper';button.onclick=()=>{showPage('paper');refresh()};document.querySelector('.nav').append(button);
@@ -37,7 +38,7 @@
    const comparison=s.idea_comparison;
    const btc=s.btc_signal;
    const watch=s.btc_watch;
-   ideasPanel.hidden=!comparison&&!btc&&!watch;
+   ideasPanel.hidden=!comparison&&!btc&&!watch&&!s.btc_timing_study;
    btcStatus.textContent='';
    if(btc){
     const stamp=value=>new Date(value).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})+' МСК';
@@ -81,6 +82,21 @@
    const net=study.reduce((sum,row)=>sum+Number(row.net_pnl),0);
    experiment.textContent='BTC после падения ≥10% · открыто: '+openStudy+' · закрыто: '+study.length+
     ' · из них по стопу: '+stops+' · итог закрытых: '+usd(net)+'.';
+   timingStudy.replaceChildren();
+   if(s.btc_timing_study){
+    timingStudy.append(txt('h3','Сравнение входов BTC'),txt('p','Три виртуальных счёта с одинаковыми сигналами и расходами. Отличается подтверждение входа.'));
+    for(const [key,label] of [['control','Текущая проверка'],['5m','Свечи 5 мин'],['15m','Свечи 15 мин']]){
+     const account=s.btc_timing_study[key];
+     if(!account)continue;
+     const trades=account.closed||[];
+     const r=trades.reduce((sum,trade)=>sum+(Number(trade.risk)>0?Number(trade.net_pnl)/Number(trade.risk):0),0);
+     const wins=account.closed_stats?.wins??0,total=account.closed_stats?.total??trades.length;
+     const drawdown=Math.max(0,100*(1-Number(account.equity)/Number(account.high_water)));
+     timingStudy.append(txt('p',label+' · '+Object.keys(account.positions).length+' откр. · '+wins+'/'+total+
+       ' в плюс · '+(trades.length?'средний '+price(r/trades.length)+'R':'результатов пока нет')+
+       ' · просадка сейчас '+price(drawdown)+'%'));
+    }
+   }
    const stats=el('paperStats');stats.replaceChildren();
    for(const [label,value] of [['Капитал',usd(s.equity)],['Результат от старта',usd(Number(s.equity)-10000)],['Свободно',usd(s.free??10000)],['Позиции',Object.keys(s.positions).length+' / 4']]){const d=txt('div','');d.className='paper-stat';if(label==='Результат от старта')d.classList.add(Number(s.equity)>=10000?'paper-gain':'paper-loss');d.append(txt('span',label),txt('strong',value));stats.append(d)}
    const history=s.strategy_baseline?[{at:s.strategy_baseline.at,equity:s.strategy_baseline.equity}]:[];history.push(...(s.equity_history||[]));if(s.last_cycle)history.push({at:s.last_cycle,equity:s.equity,partial:!!s.warnings?.length});

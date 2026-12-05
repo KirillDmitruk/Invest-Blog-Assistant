@@ -111,6 +111,39 @@ def notification(engine):
     return walt_summary(engine.state, engine.changes)
 
 
+def btc_window_direction(bars, mark, end, minutes):
+    """Compare the last closed candle with the two preceding candles."""
+    width = minutes * 60
+    cutoff = end // width * width
+    start = cutoff - 3 * width
+    window = [bar for bar in bars if start <= bar['t'] < cutoff]
+    if [bar['t'] for bar in window] != list(range(start, cutoff, 60)):
+        return 'unavailable'
+    reference = window[:-minutes]
+    close = num(window[-1]['c'])
+    if max(close, mark) < min(num(bar['l']) for bar in reference):
+        return 'short'
+    if min(close, mark) > max(num(bar['h']) for bar in reference):
+        return 'long'
+    return 'wait'
+
+
+def run_btc_study(state, packet, market, now):
+    """Run identical BTC-only simulators with different entry timing filters."""
+    accounts = state.setdefault('btc_timing_study', {})
+    watch = state.get('btc_watch') or {}
+    btc_rows = [row for row in (packet or {}).get('rows', []) if row['symbol'] == 'BTC']
+    for name in ('control', '5m', '15m'):
+        account = accounts.get(name) or initial()
+        activate_v2(account, now)
+        engine = PaperEngine(account)
+        direction = watch.get('timing') if name == 'control' else watch.get('study_timing', {}).get(name)
+        rows = [row for row in btc_rows if not watch.get('stale') and row['side'] == direction]
+        scenario = {**packet, 'rows': rows} if packet else None
+        engine.cycle(scenario, market, now)
+        accounts[name] = engine.state
+
+
 def monitor_btc(state, packet, market, now):
     """Refresh the public BTC mark independently of the trade-signal schedule."""
     previous = state.get('btc_watch') or {}
@@ -129,7 +162,12 @@ def monitor_btc(state, packet, market, now):
     state['btc_watch'] = watch
     end = int(now // 60) * 60
     try:
-        bars = market.bars(market_id, end - 15 * 60, now)
+        history = market.bars(market_id, end - 60 * 60, now)
+        watch['study_timing'] = {
+            f'{minutes}m': btc_window_direction(history, num(quote['price']), end, minutes)
+            for minutes in (5, 15)
+        }
+        bars = [bar for bar in history if bar['t'] >= end - 15 * 60]
         if [bar['t'] for bar in bars] != list(range(end - 15 * 60, end, 60)):
             raise ValueError('Incomplete minute history')
         low = min(num(bar['l']) for bar in bars[:-5])
@@ -170,8 +208,13 @@ def main():
         engine=PaperEngine(previous);packet=latest_report(now)
         market=PublicPaperMarket()
         monitor_btc(engine.state,packet,market,now)
+        study_packet=packet
+        if packet:
+            study_packet={**packet, 'rows':[dict(row,entry_blockers=list(row.get('entry_blockers', [])))
+                            for row in packet['rows'] if row['symbol']=='BTC']}
         apply_btc_timing_gate(packet,engine.state.get('btc_watch') or {})
         engine.cycle(packet,market,now)
+        run_btc_study(engine.state,study_packet,market,now)
         notify=now-float(previous.get('last_notification_at',0))>=7200 or bool(engine.changes) or engine.state.get('warnings',[])!=previous.get('warnings',[]) or engine.state.get('paused')!=previous.get('paused');tag=str(int(now))
         if notify:engine.state['last_notification_at']=now;engine.state['notifications'][tag]='attempted';engine.state['notifications']=dict(list(engine.state['notifications'].items())[-100:])
         store.save(engine.state) # Persist all virtual actions and send intent before Telegram.
