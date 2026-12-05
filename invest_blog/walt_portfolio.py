@@ -657,10 +657,23 @@ class WaltPortfolio:
                 WHERE month BETWEEN ? AND ? ORDER BY month''',
                 (first.isoformat()[:7], today.isoformat()[:7])).fetchall()
         history = {}
+        source_history = {}
         for row in rows:
             stamp = datetime.fromisoformat(row['captured_at'])
             day = stamp.astimezone(ZoneInfo('Europe/Moscow')).date()
-            combined = json.loads(row['payload'])['combined']
+            if not first <= day <= today:
+                continue
+            payload = json.loads(row['payload'])
+            combined = payload['combined']
+            groups = {}
+            for asset in payload.get('allocation', []):
+                source = asset.get('source')
+                if source:
+                    groups.setdefault(source, []).append(asset.get('value_rub'))
+            for source, values in groups.items():
+                if all(value is not None for value in values):
+                    total = sum((Decimal(value) for value in values), Decimal(0))
+                    source_history.setdefault(source, {})[day.isoformat()] = amount(total)
             if first <= day <= today and combined['complete'] and combined['total_rub'] is not None:
                 history[day.isoformat()] = combined['total_rub']
         for row in monthly_rows:
@@ -676,6 +689,10 @@ class WaltPortfolio:
             'total_rub': summary['combined']['total_rub'], 'broker_rub': summary['broker']['total_rub'],
             'composition': {key: str(weights[key]) for key in monthly_reports.CLASSES},
             'history': [{'day': day, 'total': value} for day, value in sorted(history.items())],
+            'source_history': {
+                source: [{'day': day, 'total': value} for day, value in sorted(points.items())]
+                for source, points in source_history.items()
+            },
             'baseline': baseline, 'warnings': summary['warnings'],
         }
 

@@ -179,7 +179,7 @@
  <div class="card metric"><div class="name">Т‑Инвестиции</div><div class="value" id="brokerTotal">—</div><div class="help" id="brokerShare">Доля в общем капитале</div></div>
  <div class="card metric"><div class="name">Получено купонов</div><div class="value" id="couponTotal">—</div><div class="help">Т‑Инвестиции · доступные 12 месяцев</div></div>
  <div class="card metric"><div class="name">Получено дивидендов</div><div class="value" id="dividendTotal">—</div><div class="help">Т‑Инвестиции и учтённые начисления Walt</div></div>
- <div class="card wide"><div class="toolbar"><h2><span id="historyYear">Динамика капитала</span></h2><select id="historyScope" aria-label="Какой портфель показать на графике"><option value="combined">Весь капитал</option><option value="tinvest">Т‑Инвестиции</option></select></div><div class="chart"><canvas id="history"></canvas></div><p class="hint" id="historyHint"></p><div id="historyWarnings"></div></div>
+ <div class="card wide"><div class="toolbar"><h2><span id="historyYear">Динамика капитала</span></h2><select id="historyScope" aria-label="Какой портфель показать на графике"><option value="combined">Весь капитал</option><option value="tinvest">Т‑Инвестиции</option><option value="walt">Walt</option><option value="cifra">Cifra</option><option value="binance">Binance</option><option value="bybit">Bybit</option><option value="sber">Сбер</option><option value="cash">Наличные</option><option value="other">Другие площадки</option></select></div><div class="chart"><canvas id="history"></canvas></div><p class="hint" id="historyHint"></p><div id="historyWarnings"></div></div>
  <div class="card side"><h2>Структура всего портфеля</h2><div class="chart"><canvas id="composition"></canvas></div><p class="hint" id="compositionHint"></p></div>
  <div class="card half income-source">
   <h2>Купоны и дивиденды · Т‑Инвестиции</h2>
@@ -545,7 +545,11 @@ function renderCapitalHistory(){
   if(!predicted.size)explain.append(alertNode('Для этого года доступны только сохранённые снимки.'));
   return;
  }
- const actual=new Map(c.history.filter(row=>row.day>=historyStart)
+ const selection=el('historyScope');
+ const combined=selection.value==='combined';
+ const label=selection.selectedOptions[0].textContent;
+ const rows=combined?c.history:(c.source_history?.[selection.value]||[]);
+ const actual=new Map(rows.filter(row=>row.day>=historyStart)
    .map(row=>[row.day,Number(row.total)]));
  const snapshotDays=[...actual.keys()].sort();
  const first=snapshotDays[0];
@@ -556,10 +560,10 @@ function renderCapitalHistory(){
     chartDays.push(new Date(stamp).toISOString().slice(0,10));
  }
  el('historyYear').textContent=first?'Динамика с '+shortDate(first)+'.'+first.slice(0,4):'Динамика капитала';
- chart('history','line',chartDays,[{label:'Весь капитал, ₽',data:chartDays.map(day=>actual.get(day)??null),
+ chart('history','line',chartDays,[{label:label+', ₽',data:chartDays.map(day=>actual.get(day)??null),
    borderColor:COLORS[1],pointRadius:3,spanGaps:true}]);
- el('historyHint').textContent='Сохранённые оценки всех активов. Изменение капитала учитывает пополнения и выводы.';
- if(actual.size<2)explain.append(alertNode('Оценок всего капитала пока мало. График дополнится по мере накопления снимков.'));
+ el('historyHint').textContent='Сохранённые оценки в рублях. Изменение стоимости включает пополнения и выводы.';
+ if(actual.size<2)explain.append(alertNode(actual.size?'Пока сохранён один снимок. Линия появится после следующего снимка.':'Для выбранного портфеля пока нет сохранённых снимков.'));
 }
 el('historyScope').addEventListener('change',renderCapitalHistory);
 function renderCharts(page){
