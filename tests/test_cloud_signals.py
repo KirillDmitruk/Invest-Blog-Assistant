@@ -110,3 +110,20 @@ def test_scan_uses_entire_catalog_including_zero_and_does_not_claim_wallet_data(
     monkeypatch.setattr(module,'headlines',lambda *a:{'sources':[],'items':[]})
     p=scan(None,Session());assert calls==[0,1] and p['checked']==1 and p['total']==2 and p['errors']==['NEW']
     assert 'не подтверждённый каталог Walt' in p['scope']
+
+
+def test_selloff_continuation_requires_lower_high_fresh_break_and_volume():
+    from invest_blog.cloud_scenarios import selloff_continuation
+
+    highs = [105, 115, 108, 100, 107, 110, 106, 105, 104, 103, 102, 100]
+    bars = [{'h': high, 'l': high - 2, 'c': high - 1} for high in highs]
+    bars[-1].update(l=95, c=96)
+    assert selloff_continuation(bars, 4, 1.2)
+    assert not selloff_continuation(bars, 4, 1.19)
+    assert not selloff_continuation([*bars[:-1], {**bars[-1], 'c': 99}], 4, 1.2)
+    earlier_break = [dict(bar) for bar in bars]
+    earlier_break[-2].update(l=95, c=96)
+    assert not selloff_continuation(earlier_break, 4, 1.2)
+    higher_rebound = [dict(bar) for bar in bars]
+    higher_rebound[5]['h'] = 116
+    assert not selloff_continuation(higher_rebound, 4, 1.2)

@@ -197,6 +197,8 @@ class PaperEngine:
             'quantity':amount(qty),'entry':amount(entry),'mark':amount(price),'margin':amount(margin),'entry_fee':amount(fee),
             'stop':amount(stop),'take':amount(take),'risk':amount(qty*per_unit),'funding_reserve':amount(qty*funding_reserve),'funding_paid':'0','maintenance':quote['maintenance'],
             'opened_at':now,'marked_at':now,'checked_until':int(now//60+1)*60,'funding_until':now,'source_report':report_id}
+        if row.get('experiment') == 'btc_selloff':
+            p['experiment'] = 'btc_selloff'
         s.setdefault('reentry_required',{}).pop(key,None)
         s['cash']=amount(num(s['cash'])-fee);s['positions'][key]=p;self.event('open',p,now,{'margin':p['margin'],'entry':p['entry']});return True
     def cycle(self,packet,market,now):

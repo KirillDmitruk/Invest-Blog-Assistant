@@ -8,7 +8,8 @@
  const ideasPanel=txt('section','');ideasPanel.className='paper-card';
  const ideasList=txt('ol','');const ideasStatus=txt('p','');ideasStatus.className='paper-muted';
  const btcStatus=txt('p','');btcStatus.className='paper-muted';
- ideasPanel.append(txt('h2','Сравнение идей'),btcStatus,ideasStatus,ideasList);
+ const experiment=txt('p','');experiment.className='paper-muted';
+ ideasPanel.append(txt('h2','Сравнение идей'),btcStatus,ideasStatus,ideasList,experiment);
  ideasPanel.hidden=true;accountSplit.before(ideasPanel);
  (el('page-walt-agent')||el('page-trading')||el('page-overview')).after(page);
  const button=txt('button','◈ Walt демо');button.dataset.page='paper';button.onclick=()=>{showPage('paper');refresh()};document.querySelector('.nav').append(button);
@@ -74,6 +75,12 @@
     btcStatus.append(document.createElement('br'),document.createTextNode(
       'BTC · цена маркировки Lighter '+usd(Number(watch.price))+' · '+checked+' МСК'+(watch.stale?' · обновление недоступно':watch.timing?' · '+timing[watch.timing]:'')));
    }
+   const study=(s.closed||[]).filter(row=>row.experiment==='btc_selloff');
+   const openStudy=Object.values(s.positions).filter(row=>row.experiment==='btc_selloff').length;
+   const stops=study.filter(row=>row.reason?.startsWith('stop')).length;
+   const net=study.reduce((sum,row)=>sum+Number(row.net_pnl),0);
+   experiment.textContent='BTC после падения ≥10% · открыто: '+openStudy+' · закрыто: '+study.length+
+    ' · из них по стопу: '+stops+' · итог закрытых: '+usd(net)+'.';
    const stats=el('paperStats');stats.replaceChildren();
    for(const [label,value] of [['Капитал',usd(s.equity)],['Результат от старта',usd(Number(s.equity)-10000)],['Свободно',usd(s.free??10000)],['Позиции',Object.keys(s.positions).length+' / 4']]){const d=txt('div','');d.className='paper-stat';if(label==='Результат от старта')d.classList.add(Number(s.equity)>=10000?'paper-gain':'paper-loss');d.append(txt('span',label),txt('strong',value));stats.append(d)}
    const history=s.strategy_baseline?[{at:s.strategy_baseline.at,equity:s.strategy_baseline.equity}]:[];history.push(...(s.equity_history||[]));if(s.last_cycle)history.push({at:s.last_cycle,equity:s.equity,partial:!!s.warnings?.length});

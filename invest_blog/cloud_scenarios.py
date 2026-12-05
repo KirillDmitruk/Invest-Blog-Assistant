@@ -97,6 +97,29 @@ def describe(bars):
         'four_hour_cutoff':four[-1]['t']+4*HOUR,'method':'closed-bars-v2; observations, not calibrated probabilities'}
 
 
+def selloff_continuation(bars, atr, relative_volume):
+    """Confirm a lower high and a fresh break below the preceding swing low."""
+    if len(bars) < 12 or atr <= 0 or relative_volume is None or relative_volume < 1.2:
+        return False
+    window = bars[-12:]
+    closed = window[:-1]
+    highs = [i for i in range(1, len(closed) - 1)
+             if closed[i]['h'] > max(closed[i-1]['h'], closed[i+1]['h'])]
+    if len(highs) < 2:
+        return False
+    prior, rebound = highs[-2:]
+    if rebound - prior < 2:
+        return False
+    low = min(bar['l'] for bar in closed[prior+1:rebound])
+    peak = closed[rebound]['h']
+    return (
+        peak - low >= .5 * atr
+        and closed[prior]['h'] - peak >= .1 * atr
+        and all(bar['c'] >= low for bar in closed[rebound+1:])
+        and window[-1]['c'] < low - .1 * atr
+    )
+
+
 def focus(rows,limit=8):
     """Always review market context even when no entry candidate exists."""
     result=[];used=set()
