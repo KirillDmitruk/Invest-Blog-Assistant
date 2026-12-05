@@ -49,3 +49,20 @@ def test_futures_lists_carried_open_positions_alongside_closed_trades():
     text = futures_summary(after)
     assert 'Открытые позиции · 1' in text and 'RIZ6 · ↘ Шорт · 9 контр.' in text
     assert '+100,00 ₽ (+1,00%)' in text and 'Последние закрытые сделки' in text
+
+
+def test_walt_summary_includes_all_btc_timing_variants():
+    from invest_blog.paper_perps import initial
+
+    state = initial()
+    variant = initial()
+    variant.update(
+        closed=[{'net_pnl': '20', 'risk': '10'}],
+        equity='9900', high_water='10000',
+    )
+    state['btc_timing_study'] = {'control': initial(), '5m': variant, '15m': initial()}
+    text = walt_summary(state)
+    assert 'BTC · тест входов' in text
+    assert 'Контроль · 0 откр. · без закрытий' in text
+    assert '5 минут · 0 откр. · 1/1 в плюс (100,00%) · итог закрытий +20,00 $ · среднее +2,00R · просадка 1,00%' in text
+    assert '15 минут · 0 откр. · без закрытий' in text

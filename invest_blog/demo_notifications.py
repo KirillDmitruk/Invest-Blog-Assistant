@@ -53,6 +53,33 @@ def open_positions_header(lines, positions):
     lines.extend(('', '📂 ' + title))
 
 
+def btc_timing_lines(state):
+    accounts = state.get('btc_timing_study') or {}
+    if not accounts:
+        return []
+    lines = ['', '🔬 BTC · тест входов']
+    for key, label in (('control', 'Контроль'), ('5m', '5 минут'), ('15m', '15 минут')):
+        account = accounts.get(key)
+        if account is None:
+            continue
+        stats = walt_closed_stats(account)
+        wins, total = stats['wins'], stats['total']
+        rate = f'{wins}/{total} в плюс ({amount(Decimal(wins) * 100 / total)}%)' if total else 'без закрытий'
+        trades = account.get('closed', [])
+        net = sum((number(trade.get('net_pnl')) or Decimal(0) for trade in trades), Decimal(0))
+        results = []
+        for trade in trades:
+            pnl, risk = number(trade.get('net_pnl')), number(trade.get('risk'))
+            if pnl is not None and risk is not None and risk > 0:
+                results.append(pnl / risk)
+        average = f' · среднее {amount(sum(results) / len(results), True)}R' if results else ''
+        equity, peak = number(account.get('equity')), number(account.get('high_water'))
+        drawdown = f' · просадка {amount(max(0, 100 * (1 - equity / peak)))}%' if equity is not None and peak and peak > 0 else ''
+        net_text = f' · итог закрытий {amount(net, True)} $' if trades else ''
+        lines.append(f'{label} · {len(account.get("positions", {}))} откр. · {rate}{net_text}{average}{drawdown}')
+    return lines
+
+
 def walt_summary(state, changes=()):
     unit = '$'
     positions = state['positions']
@@ -88,6 +115,7 @@ def walt_summary(state, changes=()):
         lines.append(f'   {stamp(p["closed_at"])} · {reason}')
     if not recent:
         lines.append('Закрытых сделок пока нет.')
+    lines.extend(btc_timing_lines(state))
     warnings = list(state.get('warnings', []))
     if state.get('paused'):
         warnings.insert(0, 'Новые входы приостановлены: '+state.get('reason', ''))
