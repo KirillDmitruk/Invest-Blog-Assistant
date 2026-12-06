@@ -140,20 +140,21 @@
   vertical-align: middle;
 }
 
-.capital-layout:has(#capitalLegend.capital-legend-with-goals) {
-  grid-template-columns: minmax(0, 1fr);
-  width: min(100%, 400px);
-  margin-inline: auto;
-  gap: 16px;
+#capitalLegend.capital-legend-with-goals {
+  width: min(100%, 560px);
+  justify-self: start;
 }
 #capitalLegend.capital-legend-with-goals .capital-legend-item {
-  grid-template-columns: minmax(0, 1fr) auto;
-  padding: 8px 10px;
-  gap: 4px 10px;
+  grid-template-columns: minmax(0, 1fr) auto minmax(10ch, auto);
 }
-#capitalLegend.capital-legend-with-goals small:not(:empty) {
-  grid-column: 1 / -1;
-  white-space: normal;
+
+@media (max-width: 700px) {
+  #capitalLegend.capital-legend-with-goals .capital-legend-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  #capitalLegend.capital-legend-with-goals small:not(:empty) {
+    grid-column: 1 / -1;
+  }
 }
 
 #page-income .income-card-coupons { --income-accent: #ffd17a; }
