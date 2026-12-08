@@ -435,7 +435,8 @@
     const styles=capitalMode==='markets'?Object.fromEntries(
       Object.entries(data.markets).map(([key,label])=>[key,[label,marketColors[key]]])):capitalStyles;
     const visible=Object.entries(styles).filter(([key])=>groups.has(key));
-    const chartGroups=capitalMode==='markets'?visible.filter(([key])=>key==='deposit'||Object.hasOwn(goals,key)):visible;
+    const inMarketChart=key=>Object.hasOwn(goals,key)||['deposit','reserve','foreign_reserve'].includes(key);
+    const chartGroups=capitalMode==='markets'?visible.filter(([key])=>inMarketChart(key)):visible;
     const positive=chartGroups.reduce((sum,[key])=>sum+Math.max(0,groups.get(key).rubles),0);
     const ready=positive>0&&(capitalMode==='markets'?chartGroups.every(([key])=>groups.get(key).priced):totalRub!==null);
     const negative=chartGroups.some(([key])=>groups.get(key).rubles<0);
@@ -449,9 +450,9 @@
     el('capitalChartNote').textContent=!ready?'Доли появятся, когда будет доступна общая оценка.':
       negative?'Диаграмма показывает положительные остатки. Отрицательные суммы видны в разбивке.':'';
     if(capitalMode==='markets'&&ready)el('capitalChartNote').append(
-      ' Кольцо показывает рыночные секторы и вклад. Целевые доли считаются между четырьмя рыночными секторами.');
+      ' Кольцо показывает рыночные секторы, вклад и резервы. Целевые доли считаются между четырьмя рыночными секторами.');
     for(const [key,[label,color]] of visible){
-      const group=groups.get(key),share=ready&&group.rubles>=0&&(capitalMode!=='markets'||key==='deposit'||Object.hasOwn(goals,key))?group.rubles/positive:0;
+      const group=groups.get(key),share=ready&&group.rubles>=0&&(capitalMode!=='markets'||inMarketChart(key))?group.rubles/positive:0;
       const summary=txt('summary','');
       const block=document.createElement('details');block.className='capital-group';block.dataset.group=key;
       block.style.setProperty('--capital-accent',color);block.open=opened.has(key);
@@ -826,7 +827,7 @@
     try{const result=await mutate('/fx','PUT',{rate:decimal('assetsFxRate'),as_of:el('assetsFxDate').value,revision:fxRevision});fxRevision=result.revision;savedFx=before;await refresh();feedback('assetsFeedback','Курс сохранён. Общая оценка пересчитана.')}catch(error){feedback('assetsFeedback',errorText(error),true)}finally{buttons.forEach(b=>b.disabled=false)}};
   el('assetsFxCbr').onclick=async e=>{if(fxSnapshot()!==savedFx&&!confirm('Заменить несохранённый курс значением ЦБ?'))return;const button=e.currentTarget,before=fxSnapshot();button.disabled=true;
     try{const result=await mutate('/fx/cbr','POST',{revision:fxRevision});fxRevision=result.revision;savedFx=before;await refresh();feedback('assetsFeedback','Получен официальный курс ЦБ. Цены активов Walt остаются введёнными вручную.')}catch(error){feedback('assetsFeedback',errorText(error),true)}finally{button.disabled=false}};
-  el('assetsSnapshot').onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{await mutate('/snapshot','POST',{});await refresh();feedback('assetsFeedback','Снимок сохранён по ранее сохранённым позициям и курсу.')}catch(error){feedback('assetsFeedback',errorText(error),true)}finally{b.disabled=false}};
+  el('assetsSnapshot').onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{const result=await mutate('/snapshot','POST',{});await refresh();const warning=brokerRefreshWarning(result);feedback('assetsFeedback','Снимок сохранён. '+warning,Boolean(warning))}catch(error){feedback('assetsFeedback',errorText(error),true)}finally{b.disabled=false}};
   el('assetsMonthlySync').onclick=async e=>{
     const button=e.currentTarget;button.disabled=true;
     try{const result=await mutate('/monthly-report/sync','POST',{});
@@ -914,6 +915,10 @@
     if(liveBusy){pendingRefreshes.set(target,{button,target,label});return;}
     await refreshLive(true,{button,target,label});
   }
+  function brokerRefreshWarning(result){
+    const accounts=result?.unavailable_accounts||[];
+    return accounts.length?'Не получены остатки: '+accounts.join(', ')+'. Проверь доступ токена к счетам.':'';
+  }
   async function refreshLive(manual=false, feedbackTarget=null){
     if(liveBusy||(!manual&&!active()))return;
     liveBusy=true;
@@ -926,6 +931,10 @@
       const results=await Promise.allSettled(requests);
       const refreshed=await refresh();
       const messages=results.filter(item=>item.status==='rejected').map(item=>errorText(item.reason));
+      for(const result of results){
+        const warning=result.status==='fulfilled'&&brokerRefreshWarning(result.value);
+        if(warning)messages.push(warning);
+      }
       const quotes=results.find(item=>item.status==='fulfilled'&&item.value.requested_quotes!=null)?.value;
       if(quotes&&quotes.received_quotes<quotes.requested_quotes){
         messages.push('CoinGecko вернул '+quotes.received_quotes+' из '+quotes.requested_quotes+' котировок.');

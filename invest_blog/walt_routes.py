@@ -205,20 +205,28 @@ def register_walt_routes(app, db_path, require_editor, *, daily_broker_refresh=F
         special = special_broker_accounts()
         ordinary = tuple(account for account in ids if account not in special)
 
+        unavailable = []
+        snapshots = []
+
         def refresh():
-            snapshots = capital_live.broker_snapshot(token, ordinary, timezone) if ordinary else []
+            for account in ordinary:
+                try:
+                    snapshots.extend(capital_live.broker_snapshot(token, (account,), timezone))
+                except TInvestError:
+                    unavailable.append('Основной счёт Т-Инвестиций')
             for account in special:
                 try:
                     snapshots.extend(capital_live.broker_snapshot(token, (account,), timezone))
                 except TInvestError:
-                    continue
+                    unavailable.append(special[account][1])
             if not snapshots:
                 raise TInvestError('Нет доступных снимков счетов')
             store.save_live_broker(snapshots)
 
-        return update_once(
+        result = update_once(
             'tinvest', refresh,
-            'Т-Инвестиции не ответили. Показана последняя сохранённая оценка.', force=force)
+            'Т-Инвестиции не вернули доступных остатков. Проверь доступ токена к счетам.', force=force)
+        return {**result, 'unavailable_accounts': unavailable}
 
     if daily_broker_refresh:
         stopped = Event()
@@ -424,8 +432,11 @@ def register_walt_routes(app, db_path, require_editor, *, daily_broker_refresh=F
     @router.post('/snapshot', status_code=201)
     def snapshot(request: Request):
         require_editor(request)
-        store.capture(accounts())
-        return {'status': 'saved'}
+        ids = accounts()
+        token = os.getenv('TINVEST_TOKEN', '').strip()
+        refreshed = refresh_broker_snapshot(ids, token, force=True) if token and (ids or special_broker_accounts()) else {}
+        store.capture(ids)
+        return {'status': 'saved', 'unavailable_accounts': refreshed.get('unavailable_accounts', [])}
 
     app.include_router(router)
     return store
