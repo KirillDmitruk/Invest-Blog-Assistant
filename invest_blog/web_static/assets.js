@@ -22,6 +22,15 @@
         </div>
         <p class="hint" id="capitalChartNote"></p><p class="hint" id="capitalBrokerComposition"></p><div id="assetsAllocation" class="capital-breakdown"></div>
       </div>
+      <div class="card full" id="depositPanel" hidden><h2>Вклады</h2><div id="depositRows"></div><div id="depositFeedback" role="status"></div></div>
+      <dialog id="depositDialog" aria-labelledby="depositTitle">
+        <h2 id="depositTitle"></h2>
+        <form id="depositForm" class="goal-form">
+          <label><span id="depositAmountLabel"></span><input id="depositAmount" inputmode="decimal" required></label>
+          <div class="goal-actions"><button type="submit" id="depositSave">Сохранить</button><button type="button" id="depositCancel">Отмена</button></div>
+        </form>
+        <div id="depositError" role="status"></div>
+      </dialog>
       <div id="assetsAnalyticsAnchor" hidden></div>
       <div class="card full"><h2>Оценка баланса</h2><div id="assetsBalanceReview" class="balance-review"></div>
         <p class="hint">Рынок Т-Инвестиций определён по брокерскому счёту. У фондов может быть другая география и валюта активов.</p></div>
@@ -637,6 +646,61 @@
       ?rub(Number(bonds.value_rub))+' в облигациях · '+(Number(bonds.value_rub)/total*100).toLocaleString('ru-RU',{maximumFractionDigits:1})+'% всего капитала'
       :'Доля в общем капитале появится, когда будут доступны оценки.';
   }
+  let depositEdit;
+  function renderDeposits(filter){
+    const deposits=data.manual.filter(row=>row.source==='deposit'&&row.currency==='RUB');
+    el('depositPanel').hidden=filter!=='all'||!deposits.length;
+    const rows=el('depositRows');rows.replaceChildren();
+    for(const row of deposits){
+      const line=txt('div','');line.className='editor-toolbar';
+      const actions=txt('div','');actions.className='editor-buttons';
+      for(const [label,topUp] of [['Пополнить',true],['Изменить остаток',false]]){
+        const button=txt('button',label);button.type='button';
+        button.onclick=()=>{
+          depositEdit={row,topUp};
+          el('depositTitle').textContent=label+' · '+row.name;
+          el('depositAmountLabel').textContent=topUp?'Сумма пополнения, ₽':'Новый остаток, ₽';
+          el('depositAmount').value=topUp?'':row.value;
+          el('depositError').replaceChildren();
+          el('depositDialog').showModal();
+          el('depositAmount').focus();
+        };
+        actions.append(button);
+      }
+      line.append(txt('strong',row.name+' · '+rub(Number(row.value))),actions);
+      rows.append(line);
+    }
+  }
+  el('depositCancel').onclick=()=>el('depositDialog').close();
+  el('depositForm').onsubmit=async event=>{
+    event.preventDefault();
+    const {row,topUp}=depositEdit;
+    const entered=decimal('depositAmount');
+    const cents=Math.round(Number(entered)*100);
+    if(!/^\d+(?:\.\d{1,2})?$/.test(entered)||!Number.isSafeInteger(cents)||(topUp&&cents<=0)){
+      feedback('depositError',topUp?'Введи положительную сумму в рублях.':'Введи остаток в рублях.',true);
+      return;
+    }
+    const value=topUp?((Math.round(Number(row.value)*100)+cents)/100).toFixed(2):entered;
+    const save=el('depositSave');save.disabled=true;
+    try{
+      const payload={};
+      for(const key of ['source','name','currency','locked','pnl_amount','pnl_pct','quote_symbol','anchor_price_usd','quantity','revision'])payload[key]=row[key];
+      payload.locked=Boolean(payload.locked);
+      await mutate('/manual/'+row.id,'PUT',{...payload,value,valued_on:today()});
+      el('depositDialog').close();
+      await refresh();
+      feedback('depositFeedback',topUp?'Пополнение учтено.':'Остаток обновлён.');
+    }catch(error){
+      feedback('depositError',errorText(error),true);
+      await refresh();
+      const latest=data.manual.find(item=>item.id===row.id);
+      if(latest&&latest.revision!==row.revision){
+        el('depositDialog').close();
+        feedback('depositFeedback','Остаток изменился. Открой форму заново.',true);
+      }
+    }finally{save.disabled=false}
+  };
   function render(){
     if(!data)return;
     const filter=el('assetsFilter').value,rate=data.fx.usd_rub?Number(data.fx.usd_rub):null;
@@ -681,6 +745,7 @@
     if(liveStatus.length)liveStatus.push('Рыночные котировки обновляются раз в минуту на открытой странице');
     el('assetsLiveStatus').textContent=liveStatus.join(' · ');
     renderCapital(filter,totalRub);
+    renderDeposits(filter);
     renderBalanceReview();
     renderWaltCash();
     renderWaltHoldings();
