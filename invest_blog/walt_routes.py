@@ -202,9 +202,22 @@ def register_walt_routes(app, db_path, require_editor, *, daily_broker_refresh=F
 
     def refresh_broker_snapshot(ids, token, *, force=False):
         timezone = ZoneInfo(os.getenv('TIMEZONE', 'Europe/Moscow'))
-        ids = tuple(dict.fromkeys((*ids, *special_broker_accounts())))
+        special = special_broker_accounts()
+        ordinary = tuple(account for account in ids if account not in special)
+
+        def refresh():
+            snapshots = capital_live.broker_snapshot(token, ordinary, timezone) if ordinary else []
+            for account in special:
+                try:
+                    snapshots.extend(capital_live.broker_snapshot(token, (account,), timezone))
+                except TInvestError:
+                    continue
+            if not snapshots:
+                raise TInvestError('Нет доступных снимков счетов')
+            store.save_live_broker(snapshots)
+
         return update_once(
-            'tinvest', lambda: store.save_live_broker(capital_live.broker_snapshot(token, ids, timezone)),
+            'tinvest', refresh,
             'Т-Инвестиции не ответили. Показана последняя сохранённая оценка.', force=force)
 
     if daily_broker_refresh:
