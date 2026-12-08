@@ -21,7 +21,7 @@ KINDS = {'crypto': 'Криптовалюта', 'stablecoin': 'Стейблкои
 MANUAL_SOURCES = {
     'sber': 'Сбер', 'tinvest': 'Т-Инвестиции · ручная оценка',
     'walt_crypto': 'Walt · криптовалюта', 'walt_other': 'Walt · акции и фонды',
-    'binance': 'Binance', 'bybit': 'Bybit', 'cifra': 'Cifra', 'cash': 'Наличные', 'other': 'Другая площадка',
+    'binance': 'Binance', 'bybit': 'Bybit', 'cifra': 'Cifra', 'deposit': 'Вклад', 'cash': 'Наличные', 'other': 'Другая площадка',
 }
 WALT_TOTALS = {'walt_crypto', 'walt_other'}
 MANUAL_FIELDS = ('source', 'name', 'currency', 'value', 'valued_on',

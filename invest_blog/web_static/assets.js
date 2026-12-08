@@ -304,11 +304,11 @@
     walt_other:['Walt · акции и фонды','#a79aff'], walt_crypto:['Walt · крипто','#57ccec'],
     walt_cash:['Walt · свободный USDT','#a4d991'],
     cifra:['Cifra','#ff8ab8'], binance:['Binance','#ffd455'], bybit:['Bybit','#ff9f69'], locked:['Заблокированные активы','#8dabe7'],
-    cash:['Наличные','#83d6b7'],
+    cash:['Наличные','#83d6b7'], deposit:['Вклад','#dca6ff'],
     other:['Другие площадки','#b6c5d9'],
   };
   const marketColors={russia:'#f5c260',international:'#a79aff',crypto:'#57ccec',gold:'#ffa872',
-    cash:'#a4d991',savings:'#58d5ae',unclassified:'#b6c5d9'};
+    cash:'#a4d991',savings:'#58d5ae',deposit:'#dca6ff',unclassified:'#b6c5d9'};
   function allocationUsd(row){
     if(row.value_usd!=null)return Number(row.value_usd);
     if(['USD','USDT'].includes(row.currency)&&row.value_native!=null)return Number(row.value_native);
@@ -424,9 +424,9 @@
     const styles=capitalMode==='markets'?Object.fromEntries(
       Object.entries(data.markets).map(([key,label])=>[key,[label,marketColors[key]]])):capitalStyles;
     const visible=Object.entries(styles).filter(([key])=>groups.has(key));
-    const chartGroups=capitalMode==='markets'?visible.filter(([key])=>Object.hasOwn(goals,key)):visible;
+    const chartGroups=capitalMode==='markets'?visible.filter(([key])=>key==='deposit'||Object.hasOwn(goals,key)):visible;
     const positive=chartGroups.reduce((sum,[key])=>sum+Math.max(0,groups.get(key).rubles),0);
-    const ready=capitalMode==='markets'?targetTotal>0:totalRub!==null&&positive>0;
+    const ready=positive>0&&(capitalMode==='markets'?chartGroups.every(([key])=>groups.get(key).priced):totalRub!==null);
     const negative=chartGroups.some(([key])=>groups.get(key).rubles<0);
     const slices=[];
     let offset=0;
@@ -438,9 +438,9 @@
     el('capitalChartNote').textContent=!ready?'Доли появятся, когда будет доступна общая оценка.':
       negative?'Диаграмма показывает положительные остатки. Отрицательные суммы видны в разбивке.':'';
     if(capitalMode==='markets'&&ready)el('capitalChartNote').append(
-      ' Кольцо показывает доли четырёх секторов. Итог в центре включает также деньги и сбережения.');
+      ' Кольцо показывает рыночные секторы и вклад. Целевые доли считаются между четырьмя рыночными секторами.');
     for(const [key,[label,color]] of visible){
-      const group=groups.get(key),share=ready&&group.rubles>=0&&(capitalMode!=='markets'||Object.hasOwn(goals,key))?group.rubles/positive:0;
+      const group=groups.get(key),share=ready&&group.rubles>=0&&(capitalMode!=='markets'||key==='deposit'||Object.hasOwn(goals,key))?group.rubles/positive:0;
       const summary=txt('summary','');
       const block=document.createElement('details');block.className='capital-group';block.dataset.group=key;
       block.style.setProperty('--capital-accent',color);block.open=opened.has(key);

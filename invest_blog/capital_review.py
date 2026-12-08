@@ -12,6 +12,7 @@ MARKETS = {
     'gold': 'Золото',
     'cash': 'Деньги и стейблкоины',
     'savings': 'Долгосрочные сбережения',
+    'deposit': 'Вклад',
     'unclassified': 'Без разбивки по рынкам',
 }
 STABLECOINS = {'USDT', 'USDC', 'DAI', 'USD'}
@@ -23,6 +24,8 @@ def market_symbol(row):
 
 
 def manual_market(row):
+    if row['source'] == 'deposit':
+        return 'deposit'
     name = row['name'].strip().upper()
     symbol = row.get('quote_symbol') or name.partition(' · ')[0]
     if row['source'] == 'cash' or symbol in STABLECOINS:
