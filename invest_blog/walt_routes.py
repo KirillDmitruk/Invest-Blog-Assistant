@@ -18,7 +18,7 @@ from . import bybit_portfolio, capital_live, monthly_reports
 from .monthly_sync import MonthlySync
 from .monthly_investments import fetch_cbr_usd
 from .tinvest import TInvestError
-from .walt_portfolio import Conflict, MANUAL_SOURCES, WALT_TOTALS, WaltPortfolio, now
+from .walt_portfolio import Conflict, MANUAL_SOURCES, WALT_TOTALS, WaltPortfolio, now, special_broker_accounts
 
 Number = Annotated[Decimal, Field(ge=0, le=Decimal('1000000000000'), max_digits=30, decimal_places=18, allow_inf_nan=False)]
 SignedMoney = Annotated[Decimal, Field(ge=-1_000_000_000_000, le=1_000_000_000_000,
@@ -202,6 +202,7 @@ def register_walt_routes(app, db_path, require_editor, *, daily_broker_refresh=F
 
     def refresh_broker_snapshot(ids, token, *, force=False):
         timezone = ZoneInfo(os.getenv('TIMEZONE', 'Europe/Moscow'))
+        ids = tuple(dict.fromkeys((*ids, *special_broker_accounts())))
         return update_once(
             'tinvest', lambda: store.save_live_broker(capital_live.broker_snapshot(token, ids, timezone)),
             'Т-Инвестиции не ответили. Показана последняя сохранённая оценка.', force=force)
@@ -215,7 +216,7 @@ def register_walt_routes(app, db_path, require_editor, *, daily_broker_refresh=F
                 ids = accounts()
                 token = os.getenv('TINVEST_TOKEN', '').strip()
                 current_day = datetime.now(moscow).date()
-                if ids and token and not store.has_live_broker_on(ids, current_day, moscow):
+                if ids and token and not store.has_live_broker_on(tuple(dict.fromkeys((*ids, *special_broker_accounts()))), current_day, moscow):
                     try:
                         if refresh_broker_snapshot(ids, token)['status'] == 'saved':
                             store.report_points(ids, capture=True)

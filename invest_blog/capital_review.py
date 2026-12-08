@@ -13,6 +13,8 @@ MARKETS = {
     'cash': 'Деньги и стейблкоины',
     'savings': 'Долгосрочные сбережения',
     'deposit': 'Вклад',
+    'reserve': 'Резерв · денежный рынок',
+    'foreign_reserve': 'Резерв для Walt',
     'unclassified': 'Без разбивки по рынкам',
 }
 STABLECOINS = {'USDT', 'USDC', 'DAI', 'USD'}

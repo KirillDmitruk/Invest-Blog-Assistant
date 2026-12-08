@@ -18,6 +18,18 @@ KINDS = {'crypto': 'Криптовалюта', 'stablecoin': 'Стейблкои
          'tokenized_stock': 'Токенизированные акции', 'tokenized_etf': 'Токенизированные фонды',
          'other': 'Другие активы Walt'}
 
+def special_broker_accounts():
+    import os
+
+    categories = {
+        'TINVEST_RESERVE_ACCOUNT_ID': ('reserve', 'Резерв · денежный рынок'),
+        'TINVEST_CREDIT_ACCOUNT_ID': ('credit', 'Кредитные средства'),
+        'TINVEST_FOREIGN_RESERVE_ACCOUNT_ID': ('foreign_reserve', 'Резерв для Walt'),
+    }
+    return {account: category for variable, category in categories.items()
+            if (account := os.getenv(variable, '').strip())}
+
+
 MANUAL_SOURCES = {
     'sber': 'Сбер', 'tinvest': 'Т-Инвестиции · ручная оценка',
     'walt_crypto': 'Walt · криптовалюта', 'walt_other': 'Walt · акции и фонды',
@@ -426,7 +438,17 @@ class WaltPortfolio:
                     'crypto' if p['kind'] == 'crypto' else 'unclassified')
                 key = (p['kind'], market)
                 classes[key] = classes.get(key, Decimal(0)) + value
-        broker = self._broker_rows(db, account_ids)
+        special = special_broker_accounts()
+        ordinary_ids = tuple(account for account in account_ids if account not in special)
+        all_broker = self._broker_rows(db, (*ordinary_ids, *special))
+        broker = [row for row in all_broker if row['account_id'] not in special]
+        special_rows = {row['account_id']: row for row in all_broker if row['account_id'] in special}
+        special_accounts = [
+            {'category': category, 'label': label, 'value_rub': special_rows.get(account, {}).get('total_rub')}
+            for account, (category, label) in special.items()
+        ]
+        owned_reserves = [row for row in special_accounts if row['category'] != 'credit']
+        account_ids = ordinary_ids
         missing_accounts = sorted(set(account_ids) - {r['account_id'] for r in broker})
         broker_known = sum((Decimal(r['total_rub']) for r in broker), Decimal(0))
         broker_total = broker_known if broker and not missing_accounts else None
@@ -435,7 +457,11 @@ class WaltPortfolio:
             broker_manual['valued_on'] > min(r['day'] for r in broker)))
         if use_broker_manual:
             broker_total = Decimal(broker_manual['value'])
-        allocation = []
+        allocation = [
+            {'label': row['label'], 'source': row['category'], 'market': row['category'],
+             'asset_class': 'cash', 'value_rub': row['value_rub']}
+            for row in owned_reserves if row['value_rub'] is not None
+        ]
         broker_gold = Decimal(0)
         for account in broker:
             gold = Decimal(account.get('gold_rub', '0'))
@@ -515,6 +541,7 @@ class WaltPortfolio:
         walt_total = walt_known if walt_has_data and not missing else None
         usd_total = walt_known + manual_usd
         known = (broker_total if broker_total is not None else broker_known) + manual_rub
+        known += sum((Decimal(row['value_rub']) for row in owned_reserves if row['value_rub'] is not None), Decimal(0))
         if rate:
             known += usd_total * rate
         complete = bool((broker or walt_has_data or manual or bybit) and not missing
@@ -553,7 +580,7 @@ class WaltPortfolio:
             warnings.append('Есть оценки за прошлые даты. Проверь актуальность цен, количества и курса.')
         return {'positions': positions, 'fx': fx, 'kinds': KINDS, 'warnings': warnings,
                 'manual': manual, 'manual_sources': MANUAL_SOURCES, 'bybit': bybit,
-                'broker': {'accounts': broker, 'total_rub': amount(broker_total), 'known_total_rub': amount(broker_known),
+                'broker': {'accounts': broker, 'special_accounts': special_accounts, 'total_rub': amount(broker_total), 'known_total_rub': amount(broker_known),
                            'manual_date': broker_manual['valued_on'] if use_broker_manual else None,
                            'missing_accounts': missing_accounts},
                 'walt': {'has_data': walt_has_data, 'total_usd': amount(walt_total), 'known_total_usd': amount(walt_known),

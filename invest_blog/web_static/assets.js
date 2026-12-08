@@ -31,6 +31,7 @@
         </form>
         <div id="depositError" role="status"></div>
       </dialog>
+      <div class="card full" id="brokerSpecialPanel" hidden><h2>Отдельные счета Т‑Инвестиций</h2><div id="brokerSpecialRows"></div></div>
       <div id="assetsAnalyticsAnchor" hidden></div>
       <div class="card full"><h2>Оценка баланса</h2><div id="assetsBalanceReview" class="balance-review"></div>
         <p class="hint">Рынок Т-Инвестиций определён по брокерскому счёту. У фондов может быть другая география и валюта активов.</p></div>
@@ -314,10 +315,11 @@
     walt_cash:['Walt · свободный USDT','#a4d991'],
     cifra:['Cifra','#ff8ab8'], binance:['Binance','#ffd455'], bybit:['Bybit','#ff9f69'], locked:['Заблокированные активы','#8dabe7'],
     cash:['Наличные','#83d6b7'], deposit:['Вклад','#dca6ff'],
+    reserve:['Резерв · денежный рынок','#67cdb4'], foreign_reserve:['Резерв для Walt','#81aaff'],
     other:['Другие площадки','#b6c5d9'],
   };
   const marketColors={russia:'#f5c260',international:'#a79aff',crypto:'#57ccec',gold:'#ffa872',
-    cash:'#a4d991',savings:'#58d5ae',deposit:'#dca6ff',unclassified:'#b6c5d9'};
+    cash:'#a4d991',savings:'#58d5ae',deposit:'#dca6ff',reserve:'#67cdb4',foreign_reserve:'#81aaff',unclassified:'#b6c5d9'};
   function allocationUsd(row){
     if(row.value_usd!=null)return Number(row.value_usd);
     if(['USD','USDT'].includes(row.currency)&&row.value_native!=null)return Number(row.value_native);
@@ -746,6 +748,11 @@
     el('assetsLiveStatus').textContent=liveStatus.join(' · ');
     renderCapital(filter,totalRub);
     renderDeposits(filter);
+    const specialAccounts=data.broker.special_accounts||[];
+    el('brokerSpecialPanel').hidden=filter!=='all'||!specialAccounts.length;
+    el('brokerSpecialRows').replaceChildren(...specialAccounts.map(row=>txt('p',
+      row.label+' · '+(row.value_rub==null?'ожидается снимок':rub(Number(row.value_rub)))+
+      (row.category==='credit'?' · вне собственного капитала':''))));
     renderBalanceReview();
     renderWaltCash();
     renderWaltHoldings();
