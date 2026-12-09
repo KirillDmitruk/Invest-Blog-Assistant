@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 import json
 from pathlib import Path
@@ -669,12 +669,52 @@ class WaltPortfolio:
                 positions[symbol[:-1] + 'x'] = row['name']
         return tuple(sorted(positions.items()))
 
+    def cash_journal(self, db, account_ids, first, today):
+        special = special_broker_accounts()
+        owned = tuple(sorted(set(account_ids).union(
+            account for account, (kind, _) in special.items() if kind != 'credit'
+        ).difference(account for account, (kind, _) in special.items() if kind == 'credit')))
+        movements, coverage = [], []
+        tz = ZoneInfo('Europe/Moscow')
+        kinds = {
+            'OPERATION_TYPE_INPUT': 'deposit', 'OPERATION_TYPE_INP_MULTI': 'deposit',
+            'OPERATION_TYPE_INPUT_ACQUIRING': 'deposit', 'OPERATION_TYPE_INPUT_SWIFT': 'deposit',
+            'OPERATION_TYPE_OUTPUT': 'withdrawal', 'OPERATION_TYPE_OUT_MULTI': 'withdrawal',
+        }
+        if owned and db.execute("SELECT 1 FROM sqlite_master WHERE name='broker_operations'").fetchone():
+            ids = ','.join('?' for _ in owned)
+            types = ','.join('?' for _ in kinds)
+            for row in db.execute(f'''SELECT account_id, executed_at, kind, amount, currency
+                    FROM broker_operations WHERE account_id IN ({ids}) AND kind IN ({types})
+                    AND executed_at >= ? AND executed_at < ?''',
+                    (*owned, *kinds, (first-timedelta(days=1)).isoformat(),
+                     (today+timedelta(days=1)).isoformat())):
+                stamp = datetime.fromisoformat(row['executed_at'].replace('Z', '+00:00'))
+                day = stamp.astimezone(tz).date() if stamp.tzinfo else stamp.date()
+                if first <= day <= today:
+                    value = abs(Decimal(row['amount'])) * WALT_CASH_SIGNS[kinds[row['kind']]]
+                    movements.append({'day':day.isoformat(), 'source':'Т-Инвестиции · •'+row['account_id'][-4:],
+                                      'amount':amount(value), 'currency':row['currency'].upper()})
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name='operation_import_ranges'").fetchone():
+                coverage = [dict(row) for row in db.execute(f'''SELECT
+                    substr(account_id,-4) AS account, max(first_day,?) AS first_day,
+                    min(last_day,?) AS last_day FROM operation_import_ranges
+                    WHERE account_id IN ({ids}) AND last_day >= ? AND first_day <= ?
+                    ORDER BY first_day''', (first.isoformat(), today.isoformat(), *owned, first.isoformat(), today.isoformat()))]
+        for row in db.execute('''SELECT occurred_on, kind, cents FROM walt_cash_movements
+                WHERE voided=0 AND kind IN ('deposit','withdrawal') AND occurred_on BETWEEN ? AND ?''',
+                (first.isoformat(), today.isoformat())):
+            value = Decimal(row['cents']) / 100 * WALT_CASH_SIGNS[row['kind']]
+            movements.append({'day':row['occurred_on'], 'source':'Walt', 'amount':amount(value), 'currency':'USDT'})
+        return {'movements':sorted(movements,key=lambda row:row['day'],reverse=True), 'broker_coverage':coverage}
+
     def analytics(self, account_ids, today):
         first, last = today.replace(month=1, day=1), today.replace(month=12, day=31)
         summary = self.summary(account_ids)
         weights, _, _ = monthly_reports.portfolio_weights(summary)
         with self.connect() as db:
             config = monthly_reports.preferences(db)
+            journal = self.cash_journal(db, account_ids, first, today)
             daily_rows = db.execute('''SELECT day,capital_rub FROM full_portfolio_days
                 WHERE day BETWEEN ? AND ?''', (first.isoformat(), today.isoformat())).fetchall()
             rows = db.execute('''SELECT captured_at, payload FROM asset_valuation_history
@@ -720,7 +760,7 @@ class WaltPortfolio:
                 source: [{'day': day, 'total': value} for day, value in sorted(points.items())]
                 for source, points in source_history.items()
             },
-            'baseline': baseline, 'warnings': summary['warnings'],
+            'baseline': baseline, 'warnings': summary['warnings'], 'cash_journal': journal,
         }
 
 

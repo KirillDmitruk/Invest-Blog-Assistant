@@ -46,7 +46,12 @@
           <div><span class="name">Прочее изменение</span><strong id="capitalMonthlyResidual">—</strong></div>
         </div>
         <p id="capitalMonthlyStatus" class="hint" role="status"></p>
-        <details><summary>Указать внешние движения</summary>
+        <details><summary>Журнал пополнений и выводов</summary>
+          <p class="hint" id="capitalJournalCoverage"></p>
+          <p class="hint" id="capitalJournalNet"></p>
+          <div class="scroll" id="capitalJournalRows"></div>
+        </details>
+        <details><summary>Подтвердить внешние движения</summary>
           <label>Чистая сумма в ₽ <input id="capitalMonthlyFlowInput" class="editor-input" inputmode="decimal" placeholder="Например, 5000 или −2000"></label>
           <p class="hint">Введи разницу между всеми пополнениями извне и выводами за указанный период. Переводы между своими площадками не включай. Значение хранится в этом браузере.</p>
         </details>
@@ -113,6 +118,22 @@
       activeMonth=month;
       try{flowInput.value=localStorage.getItem(flowKey())||'';}catch{flowInput.value='';}
     }
+    const journal=state.capital.cash_journal;
+    const movements=(journal?.movements||[]).filter(row=>row.day.startsWith(month+'-'));
+    const totals=new Map();
+    for(const row of movements)totals.set(row.currency,(totals.get(row.currency)||0)+Math.round(Number(row.amount)*100));
+    const showMovement=(value,currency)=>(Number(value)>0?'+':'')+
+      (currency==='RUB'?rub(value):Number(value).toLocaleString('ru-RU',{minimumFractionDigits:2})+' '+currency);
+    el('capitalJournalNet').textContent=totals.size
+      ? 'Чистое движение по журналу · '+[...totals].map(([currency,cents])=>showMovement(cents/100,currency)).join(' · ')
+      : 'В журнале за этот месяц записей нет.';
+    const coverage=(journal?.broker_coverage||[]).filter(row=>row.first_day.slice(0,7)<=month&&row.last_day.slice(0,7)>=month);
+    el('capitalJournalCoverage').textContent=(coverage.length
+      ? 'Импорт Т‑Инвестиций · '+coverage.map(row=>'•'+row.account+' '+shortDate(row.first_day)+'–'+shortDate(row.last_day)).join(' · ')+'. '
+      : 'За этот месяц подтверждённых периодов импорта Т‑Инвестиций нет. ')+
+      'Walt — по записям в хабе. Журнал может включать переводы между своими счетами.';
+    table('capitalJournalRows',['Дата','Площадка','Движение'],movements.map(row=>
+      [shortDate(row.day),row.source,showMovement(row.amount,row.currency)]));
     const rows=state.capital.history||[];
     const opening=rows.filter(row=>row.day<month+'-01').at(-1);
     const closing=rows.filter(row=>row.day.slice(0,7)===month).at(-1);
