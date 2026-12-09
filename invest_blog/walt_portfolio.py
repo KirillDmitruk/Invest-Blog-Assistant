@@ -669,6 +669,34 @@ class WaltPortfolio:
                 positions[symbol[:-1] + 'x'] = row['name']
         return tuple(sorted(positions.items()))
 
+    @staticmethod
+    def mark_cash_transfers(rows):
+        debits, credits = {}, {}
+        for index, row in enumerate(rows):
+            value = Decimal(row['amount'])
+            if value:
+                bucket = credits if value > 0 else debits
+                bucket.setdefault((row['currency'], abs(value)), []).append(index)
+        pairs = {}
+        for key, outgoing in debits.items():
+            for debit in outgoing:
+                for credit in credits.get(key, []):
+                    source, target = rows[debit], rows[credit]
+                    if source['account'] == target['account']:
+                        continue
+                    delay = (date.fromisoformat(target['day']) - date.fromisoformat(source['day'])).days
+                    if 0 <= delay <= 1:
+                        pairs.setdefault(debit, []).append(credit)
+                        pairs.setdefault(credit, []).append(debit)
+        for index, row in enumerate(rows):
+            row.pop('account')
+            matches = pairs.get(index, [])
+            row['transfer_status'] = 'ambiguous' if matches else 'unclassified'
+            if len(matches) == 1 and len(pairs[matches[0]]) == 1:
+                other = rows[matches[0]]
+                row['transfer_status'] = 'matched'
+                row['counterparty'] = {'day':other['day'], 'source':other['source']}
+
     def cash_journal(self, db, account_ids, first, today):
         special = special_broker_accounts()
         owned = tuple(sorted(set(account_ids).union(
@@ -694,7 +722,7 @@ class WaltPortfolio:
                 if first <= day <= today:
                     value = abs(Decimal(row['amount'])) * WALT_CASH_SIGNS[kinds[row['kind']]]
                     movements.append({'day':day.isoformat(), 'source':'Т-Инвестиции · •'+row['account_id'][-4:],
-                                      'amount':amount(value), 'currency':row['currency'].upper()})
+                                      'amount':amount(value), 'currency':row['currency'].upper(), 'account':row['account_id']})
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='operation_import_ranges'").fetchone():
                 coverage = [dict(row) for row in db.execute(f'''SELECT
                     substr(account_id,-4) AS account, max(first_day,?) AS first_day,
@@ -705,7 +733,8 @@ class WaltPortfolio:
                 WHERE voided=0 AND kind IN ('deposit','withdrawal') AND occurred_on BETWEEN ? AND ?''',
                 (first.isoformat(), today.isoformat())):
             value = Decimal(row['cents']) / 100 * WALT_CASH_SIGNS[row['kind']]
-            movements.append({'day':row['occurred_on'], 'source':'Walt', 'amount':amount(value), 'currency':'USDT'})
+            movements.append({'day':row['occurred_on'], 'source':'Walt', 'amount':amount(value), 'currency':'USDT', 'account':'walt'})
+        self.mark_cash_transfers(movements)
         return {'movements':sorted(movements,key=lambda row:row['day'],reverse=True), 'broker_coverage':coverage}
 
     def analytics(self, account_ids, today):
