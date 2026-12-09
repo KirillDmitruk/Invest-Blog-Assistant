@@ -52,6 +52,26 @@
           <p class="hint" id="capitalJournalNet"></p>
           <div class="scroll" id="capitalJournalRows"></div>
         </details>
+        <details><summary>Добавить операцию или импортировать CSV</summary>
+          <label>Площадка <select id="capitalJournalSource" class="editor-input"></select></label>
+          <form id="capitalJournalManual" class="goal-form">
+            <label>Дата <input name="day" type="date" required></label>
+            <label>Тип <select name="kind"></select></label>
+            <label>Сумма со знаком <input name="amount" inputmode="decimal" required></label>
+            <label>Валюта <input name="currency" value="RUB" maxlength="10" required></label>
+            <label>Заметка <input name="detail" maxlength="250"></label>
+            <div class="goal-actions"><button type="submit">Записать операцию</button></div>
+          </form>
+          <form id="capitalJournalImport" class="goal-form">
+            <label>CSV в UTF-8 <input type="file" accept=".csv,text/csv" required></label>
+            <div class="goal-actions"><button type="submit">Импортировать</button></div>
+          </form>
+          <p class="hint">Используй стабильный ID операции для повторного импорта. Записи добавляются в журнал операций.</p>
+          <pre>reference,day,kind,amount,currency,detail
+op-123,2026-01-15,deposit,1000,RUB,Пополнение</pre>
+          <p class="hint">Типы CSV: deposit, withdrawal, purchase, sale, conversion, fee, coupon, dividend, other.</p>
+          <p id="capitalJournalFeedback" role="status"></p>
+        </details>
         <details><summary>Подтвердить внешние движения</summary>
           <label>Чистая сумма в ₽ <input id="capitalMonthlyFlowInput" class="editor-input" inputmode="decimal" placeholder="Например, 5000 или −2000"></label>
           <p class="hint">Введи разницу между всеми пополнениями извне и выводами за указанный период. Переводы между своими площадками не включай. Значение хранится в этом браузере.</p>
@@ -116,6 +136,47 @@
     journalKind.append(option);
   }
   journalKind.addEventListener('change',renderMonthlyChange);
+  const manualJournal=el('capitalJournalManual');
+  const importJournal=el('capitalJournalImport');
+  const journalSource=el('capitalJournalSource');
+  for(const [key,label] of Object.entries({binance:'Binance',bybit:'Bybit',cifra:'Cifra',
+    sber:'Сбер',cash:'Наличные',deposit:'Вклад',other:'Другая площадка'})){
+    const option=txt('option',label);
+    option.value=key;
+    journalSource.append(option);
+  }
+  for(const option of [...journalKind.options].slice(1))manualJournal.elements.kind.append(option.cloneNode(true));
+  let manualReference;
+  manualJournal.addEventListener('input',()=>{manualReference=undefined;});
+  journalSource.addEventListener('change',()=>{manualReference=undefined;});
+  async function submitJournal(event,path,payload){
+    event.preventDefault();
+    const button=event.submitter;
+    if(button.disabled)return;
+    button.disabled=true;
+    journalSource.disabled=true;
+    const message=el('capitalJournalFeedback');
+    try{
+      const result=await mutate(path,'POST',await payload());
+      event.target.reset();
+      if(path==='/journal')manualReference=undefined;
+      message.textContent=result.added?'Добавлено операций: '+result.added:'Эти операции уже есть в журнале.';
+      state.capital=await getJson('/api/analytics/capital');
+      renderMonthlyChange();
+    }catch(error){message.textContent=errorText(error);}
+    finally{button.disabled=false;journalSource.disabled=false;}
+  }
+  manualJournal.addEventListener('submit',event=>submitJournal(event,'/journal',()=>{
+    const fields=Object.fromEntries(new FormData(manualJournal));
+    manualReference??=crypto.randomUUID();
+    return {...fields,source:journalSource.value,reference:manualReference,
+      amount:fields.amount.trim().replace('−','-').replace(',','.'),currency:fields.currency.trim().toUpperCase()};
+  }));
+  importJournal.addEventListener('submit',event=>submitJournal(event,'/journal/import',async()=>{
+    const file=importJournal.querySelector('input').files[0];
+    if(file.size>500000)throw new Error('Файл должен быть меньше 500 КБ.');
+    return {source:journalSource.value,csv_text:await file.text()};
+  }));
   let activeMonth='';
   function renderMonthlyChange(){
     const latest=state.capital?.as_of;

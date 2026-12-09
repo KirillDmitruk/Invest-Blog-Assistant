@@ -1,4 +1,6 @@
 """Validated, CSRF-protected manual portfolio API."""
+import csv
+import io
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 from decimal import Decimal, DecimalException
@@ -11,7 +13,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 from requests import RequestException
 
 from . import bybit_portfolio, capital_live, monthly_reports
@@ -24,6 +26,29 @@ Number = Annotated[Decimal, Field(ge=0, le=Decimal('1000000000000'), max_digits=
 SignedMoney = Annotated[Decimal, Field(ge=-1_000_000_000_000, le=1_000_000_000_000,
                                      max_digits=20, decimal_places=8, allow_inf_nan=False)]
 Percent = Annotated[Decimal, Field(ge=-100, le=1_000_000_000, max_digits=16, decimal_places=6, allow_inf_nan=False)]
+
+
+class JournalOperation(BaseModel):
+    source: Literal['binance', 'bybit', 'cifra', 'sber', 'other', 'cash', 'deposit']
+    reference: str = Field(min_length=1, max_length=150)
+    day: date
+    kind: Literal['deposit', 'withdrawal', 'purchase', 'sale', 'conversion', 'fee', 'coupon', 'dividend', 'other']
+    amount: SignedMoney
+    currency: str = Field(pattern=r'^[A-Z][A-Z0-9]{1,9}$')
+    detail: str = Field(default='', max_length=250)
+
+    @model_validator(mode='after')
+    def check_movement(self):
+        if self.day > now().date():
+            raise ValueError('Дата операции не может быть в будущем.')
+        if self.kind == 'deposit' and self.amount <= 0 or self.kind == 'withdrawal' and self.amount >= 0:
+            raise ValueError('Укажи пополнение со знаком плюс, вывод со знаком минус.')
+        return self
+
+
+class JournalImport(BaseModel):
+    source: Literal['binance', 'bybit', 'cifra', 'sber', 'other', 'cash', 'deposit']
+    csv_text: str = Field(min_length=1, max_length=500_000)
 
 
 class Revision(BaseModel):
@@ -321,6 +346,41 @@ def register_walt_routes(app, db_path, require_editor, *, daily_broker_refresh=F
             raise HTTPException(503, str(exc)) from None
         store.save_bybit(snapshot, accounts())
         return {'status': 'saved'}
+
+    @router.post('/journal')
+    def record_journal(payload: JournalOperation, request: Request):
+        require_editor(request)
+        try:
+            return {'added':store.add_journal_operations([payload])}
+        except Conflict as exc:
+            raise HTTPException(409, str(exc)) from None
+
+    @router.post('/journal/import')
+    def import_journal(payload: JournalImport, request: Request):
+        require_editor(request)
+        reader = csv.DictReader(io.StringIO(payload.csv_text.lstrip('﻿')), strict=True)
+        columns = ['reference','day','kind','amount','currency','detail']
+        rows = []
+        try:
+            if reader.fieldnames != columns:
+                raise HTTPException(422, 'Неверные заголовки CSV. Используй порядок из примера.')
+            for index, row in enumerate(reader, 2):
+                if index > 1001:
+                    raise HTTPException(422, 'За один импорт можно добавить до 1000 строк.')
+                if None in row or any(value is None for value in row.values()):
+                    raise HTTPException(422, f'Неверное количество полей в строке {index}.')
+                try:
+                    rows.append(JournalOperation(source=payload.source, **{k:v.strip() for k,v in row.items()}))
+                except ValidationError:
+                    raise HTTPException(422, f'Проверь дату, тип, сумму и валюту в строке {index}.') from None
+        except csv.Error:
+            raise HTTPException(422, 'Не удалось прочитать CSV.') from None
+        if not rows:
+            raise HTTPException(422, 'Добавь хотя бы одну строку операции.')
+        try:
+            return {'added':store.add_journal_operations(rows)}
+        except Conflict as exc:
+            raise HTTPException(409, str(exc)) from None
 
     @router.get('/history')
     def history():

@@ -103,6 +103,11 @@ class WaltPortfolio:
                 CREATE TABLE IF NOT EXISTS walt_market_quotes (
                     symbol TEXT PRIMARY KEY, price_usd TEXT NOT NULL, as_of TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS manual_portfolio_operations (
+                    source TEXT NOT NULL, reference TEXT NOT NULL, day TEXT NOT NULL,
+                    kind TEXT NOT NULL, amount TEXT NOT NULL, currency TEXT NOT NULL,
+                    detail TEXT NOT NULL, PRIMARY KEY(source, reference)
+                );
                 CREATE TABLE IF NOT EXISTS walt_cash_movements (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT NOT NULL UNIQUE,
                     kind TEXT NOT NULL, cents INTEGER NOT NULL CHECK(cents>0), occurred_on TEXT NOT NULL,
@@ -699,6 +704,23 @@ class WaltPortfolio:
                 row['transfer_status'] = 'matched'
                 row['counterparty'] = {'day':other['day'], 'source':other['source']}
 
+    def add_journal_operations(self, rows):
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            added = 0
+            for row in rows:
+                values = (row.source, row.reference, row.day.isoformat(), row.kind,
+                          format(row.amount.normalize(), 'f'), row.currency, row.detail)
+                existing = db.execute('''SELECT day,kind,amount,currency,detail
+                    FROM manual_portfolio_operations WHERE source=? AND reference=?''', values[:2]).fetchone()
+                if existing:
+                    if tuple(existing) != values[2:]:
+                        raise Conflict('Этот ID уже использован для операции с другими данными.')
+                    continue
+                db.execute('INSERT INTO manual_portfolio_operations VALUES (?,?,?,?,?,?,?)', values)
+                added += 1
+            return added
+
     def cash_journal(self, db, account_ids, first, today):
         special = special_broker_accounts()
         owned = tuple(sorted(set(account_ids).union(
@@ -760,6 +782,11 @@ class WaltPortfolio:
                 movements.append({'day':row['paid_on'], 'source':'Walt', 'kind':'dividend',
                                   'amount':row['usd'], 'currency':'USD', 'account':'walt',
                                   'detail':row['symbol'], 'estimated':row['source']=='estimated'})
+        for row in db.execute('''SELECT * FROM manual_portfolio_operations
+                WHERE day BETWEEN ? AND ?''', (first.isoformat(), today.isoformat())):
+            movements.append({'day':row['day'], 'source':MANUAL_SOURCES[row['source']],
+                              'kind':row['kind'], 'detail':row['detail'], 'amount':row['amount'],
+                              'currency':row['currency'], 'account':'manual:'+row['source']})
         self.mark_cash_transfers(movements)
         return {'movements':sorted(movements,key=lambda row:row['day'],reverse=True), 'broker_coverage':coverage}
 
