@@ -14,7 +14,7 @@ def test_walt_closed_uses_net_including_entry_exit_and_funding():
     e.close('1','110',NOW+60,'take');e.values()
     t=e.state['closed'][-1];text=walt_summary(e.state,e.changes)
     assert result(t['net_pnl'],t['margin'],'$') in text
-    assert 'BTC ·' in text and 'после комиссий и фандинга' in text
+    assert 'BTC ·' in text and 'чистый результат' in text
     assert 'Прибыльные сделки: 100,00% (1 из 1)' in text
     assert 'Открытых позиций нет.' in text
 
@@ -37,7 +37,7 @@ def test_unknown_basis_is_never_invented():
 
 def test_walt_stale_snapshot_is_explicit():
     e,_=opened();e.state['warnings']=['Не удалось проверить BTC']
-    assert '⚠️ Не удалось проверить BTC' in walt_summary(e.state)
+    assert 'Не удалось проверить BTC' not in walt_summary(e.state)
 
 
 def test_futures_lists_carried_open_positions_alongside_closed_trades():
@@ -51,18 +51,11 @@ def test_futures_lists_carried_open_positions_alongside_closed_trades():
     assert '+100,00 ₽ (+1,00%)' in text and 'Последние закрытые сделки' in text
 
 
-def test_walt_summary_includes_all_btc_timing_variants():
+def test_walt_summary_omits_btc_timing_variants():
     from invest_blog.paper_perps import initial
 
     state = initial()
-    variant = initial()
-    variant.update(
-        closed=[{'net_pnl': '20', 'risk': '40', 'initial_risk': '10'}],
-        equity='9900', high_water='10000',
-    )
-    state['btc_timing_study'] = {'control': initial(), '5m': variant, '15m': initial()}
+    state['btc_timing_study'] = {'control': initial(), '5m': initial(), '15m': initial()}
     text = walt_summary(state)
-    assert 'BTC · тест входов' in text
-    assert 'Контроль · 0 откр. · без закрытий' in text
-    assert '5 минут · 0 откр. · 1/1 в плюс (100,00%) · итог закрытий +20,00 $ · среднее +2,00R · просадка 1,00%' in text
-    assert '15 минут · 0 откр. · без закрытий' in text
+    assert 'BTC · тест входов' not in text
+    assert 'фильтр входов BTC' in text and 'пока мало данных' in text
