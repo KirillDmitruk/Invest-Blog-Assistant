@@ -36,6 +36,21 @@
         </section>
       </div>
       </div>
+      <section class="card full capital-monthly" aria-labelledby="capitalMonthlyTitle">
+        <div class="editor-toolbar"><h2 id="capitalMonthlyTitle">Изменение капитала за месяц</h2>
+          <label>Месяц <input type="month" id="capitalMonthlyPeriod" class="editor-input"></label></div>
+        <div class="capital-summary">
+          <div><span class="name">Изменение капитала</span><strong id="capitalMonthlyChange">—</strong></div>
+          <div><span class="name">Внешние пополнения минус выводы</span><strong id="capitalMonthlyFlow">—</strong></div>
+          <div><span class="name">Купоны и дивиденды</span><strong id="capitalMonthlyIncome">—</strong></div>
+          <div><span class="name">Прочее изменение</span><strong id="capitalMonthlyResidual">—</strong></div>
+        </div>
+        <p id="capitalMonthlyStatus" class="hint" role="status"></p>
+        <details><summary>Указать внешние движения</summary>
+          <label>Чистая сумма в ₽ <input id="capitalMonthlyFlowInput" class="editor-input" inputmode="decimal" placeholder="Например, 5000 или −2000"></label>
+          <p class="hint">Введи разницу между всеми пополнениями извне и выводами за указанный период. Переводы между своими площадками не включай. Значение хранится в этом браузере.</p>
+        </details>
+      </section>
       <div class="card full" id="depositPanel" hidden><h2>Вклады</h2><div id="depositRows"></div><div id="depositFeedback" role="status"></div></div>
       <dialog id="depositDialog" aria-labelledby="depositTitle">
         <h2 id="depositTitle"></h2>
@@ -83,6 +98,49 @@
         <div id="assetsMonthlyFeedback" role="status"></div><p class="hint">Для черновика в Telegram передаются итог, доли и прогресс по целям.</p></div>
       </div>
     </dialog>`);
+  const monthInput=el('capitalMonthlyPeriod');
+  const flowInput=el('capitalMonthlyFlowInput');
+  const flowKey=()=> 'content-hub:external-flow:'+monthInput.value;
+  let activeMonth='';
+  function renderMonthlyChange(){
+    const latest=state.capital?.as_of;
+    if(!latest)return;
+    const currentMonth=latest.slice(0,7);
+    monthInput.max=currentMonth;
+    if(!monthInput.value)monthInput.value=currentMonth;
+    const month=monthInput.value;
+    if(month!==activeMonth){
+      activeMonth=month;
+      try{flowInput.value=localStorage.getItem(flowKey())||'';}catch{flowInput.value='';}
+    }
+    const rows=state.capital.history||[];
+    const opening=rows.filter(row=>row.day<month+'-01').at(-1);
+    const closing=rows.filter(row=>row.day.slice(0,7)===month).at(-1);
+    const change=opening&&closing?Number(closing.total)-Number(opening.total):null;
+    const raw=flowInput.value.trim().replace('−','-').replace(',','.');
+    const flow=raw&&Number.isFinite(Number(raw))?Number(raw):null;
+    const income=state.income?.months?.find(row=>row.month===month)?.total_rub??null;
+    const previousDay=new Date(Date.parse(month+'-01')-86400000).toISOString().slice(0,10);
+    const lastCalendarDay=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).toISOString().slice(0,10);
+    const expectedClose=month===currentMonth?latest:lastCalendarDay;
+    const aligned=opening?.day===previousDay&&closing?.day===expectedClose;
+    const residual=aligned&&flow!=null&&income!=null?change-flow-Number(income):null;
+    const money=value=>value==null?'—':(value>0?'+':'')+rub(value);
+    el('capitalMonthlyChange').textContent=money(change);
+    el('capitalMonthlyFlow').textContent=money(flow);
+    el('capitalMonthlyIncome').textContent=money(income);
+    el('capitalMonthlyResidual').textContent=money(residual);
+    const period=change!=null?shortDate(opening.day)+' → '+shortDate(closing.day)+'. ':'Нужны снимки до начала и за выбранный месяц. ';
+    el('capitalMonthlyStatus').textContent=period+(aligned
+      ? 'Прочее изменение включает переоценку, валютный курс, расходы и неучтённые операции.'
+      : 'Доходы и движения показаны за выбранный месяц. Для расчёта остатка нужны снимки на границах периода.');
+  }
+  window.renderCapitalMonthlyChange=renderMonthlyChange;
+  monthInput.addEventListener('change',renderMonthlyChange);
+  flowInput.addEventListener('change',()=>{
+    try{localStorage.setItem(flowKey(),flowInput.value.trim());}catch{}
+    renderMonthlyChange();
+  });
   const portfolioAnchor=el('assetsAnalyticsAnchor');
   for(const id of ['history','alerts']){
     const card=el(id).closest('.card');

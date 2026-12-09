@@ -76,6 +76,9 @@
 .capital-dashboard-body .capital-legend{width:100%;min-width:0}
 .capital-dashboard-body .capital-donut{width:min(100%,272px);height:auto;aspect-ratio:1}
 #capitalDashboardHistory .chart{height:220px}
+.capital-monthly .capital-summary strong{display:block;font-size:1.3rem;margin-top:8px}
+.capital-monthly details{margin-top:12px}
+.capital-monthly details label{display:block;margin-top:12px}
 .capital-goal progress{display:block;width:100%;height:12px;accent-color:var(--good,#4ac9b5)}
 @media(max-width:1300px){.capital-dashboard-body .capital-layout{grid-template-columns:1fr}}
 @media(max-width:1050px){.capital-summary,.capital-dashboard-body{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -637,6 +640,7 @@ function renderUpcomingCoupons(){
    box.append(txt('p','По календарю на 12 месяцев · '+currencyMap(b.calendar.known_total)));
 }
 function renderOverview(){const a=state.overview,b=state.bonds,c=state.capital;
+ window.renderCapitalMonthlyChange?.();
  el('total').textContent=rub(c?.total_rub);
  el('brokerTotal').textContent=rub(c?.broker_rub??a?.total_rub);
  el('brokerShare').textContent=c?.total_rub>0&&c.broker_rub!=null
@@ -707,6 +711,7 @@ function waltDividendRow(at,name,amount){
  return row;
 }
 function renderCombinedIncome(){
+ window.renderCapitalMonthlyChange?.();
  const {months,walt_receipts:receiptRows}=state.income;
  if(state.payouts?.today)el('waltIncomeDay').max=state.payouts.today;
  const totals=fields=>{
@@ -1472,4 +1477,4 @@ async function load(){try{
   }}
 window.addEventListener('load',load);
 setInterval(()=>{if(state.page==='placements')refreshPlacements()},60000);
-</script><script src="/static/assets.js?v=capital-dashboard"></script><script src="/static/daily-calendar.js?v=20261123-1"></script><script src="/static/demo-equity.js?v=20261125-split"></script><script src="/static/demo-history.js?v=20261127-1"></script><script src="/static/trading.js?v=20261202-win-rate"></script><script src="/static/news-ui.js"></script><script src="/static/paper-perps.js?v=btc-timing-study"></script><script src="/static/benchmarks.js?v=berkshire-tracking-20261202"></script><script src="/static/workspace.js?v=capital-dashboard"></script><script src="/static/life-quest.js?v=xp-reset"></script></body></html>
+</script><script src="/static/assets.js?v=capital-monthly"></script><script src="/static/daily-calendar.js?v=20261123-1"></script><script src="/static/demo-equity.js?v=20261125-split"></script><script src="/static/demo-history.js?v=20261127-1"></script><script src="/static/trading.js?v=20261202-win-rate"></script><script src="/static/news-ui.js"></script><script src="/static/paper-perps.js?v=btc-timing-study"></script><script src="/static/benchmarks.js?v=berkshire-tracking-20261202"></script><script src="/static/workspace.js?v=capital-dashboard"></script><script src="/static/life-quest.js?v=xp-reset"></script></body></html>
