@@ -67,6 +67,20 @@
 .creator-entry{border:1px solid #2c4962;border-radius:12px;padding:12px;background:#11263a;display:flex;justify-content:space-between;gap:12px;align-items:center;margin:8px 0}
 .creator-entry button{background:#1b425e;color:#e3f4ff;border:1px solid #3b708f;border-radius:9px;padding:8px 11px;cursor:pointer}
 @media(max-width:760px){.creator-projects{grid-template-columns:1fr}.creator-entry{align-items:flex-start;flex-direction:column}}
+
+.capital-summary,.capital-dashboard-body{grid-column:1/-1;display:grid;gap:16px;min-width:0}
+.capital-summary{grid-template-columns:repeat(4,minmax(0,1fr))}
+.capital-dashboard-body{grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:start}
+.capital-dashboard-side{display:grid;gap:16px;min-width:0}
+.capital-dashboard-body .capital-layout{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
+.capital-dashboard-body .capital-legend{width:100%;min-width:0}
+.capital-dashboard-body .capital-donut{width:min(100%,272px);height:auto;aspect-ratio:1}
+#capitalDashboardHistory .chart{height:220px}
+.capital-goal progress{display:block;width:100%;height:12px;accent-color:var(--good,#4ac9b5)}
+@media(max-width:1300px){.capital-dashboard-body .capital-layout{grid-template-columns:1fr}}
+@media(max-width:1050px){.capital-summary,.capital-dashboard-body{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.capital-dashboard-body{grid-template-columns:1fr}}
+@media(max-width:440px){.capital-summary{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="/static/hub-theme.css">
 <link rel="stylesheet" href="/static/assets.css?v=narrow-market-rows">
@@ -381,7 +395,7 @@ const state={overview:null,bonds:null,risk:null,goals:null,editorToken:null,edit
 function table(id,heads,rows){let holder=el(id);let t=document.createElement('table');let h=document.createElement('tr');heads.forEach(x=>h.append(txt('th',x)));t.append(h);if(!rows.length){holder.replaceChildren(txt('p','Нет данных для таблицы.'));return;}rows.forEach(row=>{const tr=document.createElement('tr');row.forEach(value=>tr.append(txt('td',value)));t.append(tr)});holder.replaceChildren(t)}
 function alertNode(message,kind='info'){let d=txt('div',message);d.className='alert'+(kind==='attention'||kind==='warning'?' warning':'');return d}
 function currencyMap(obj){return Object.entries(obj||{}).map(([c,v])=>c==='RUB'?rub(v):num(v)+' '+c).join(' · ')||'—'}
-function showPage(page){state.page=page;if(page==='placements'&&state.placements)refreshPlacements();if(page==='creator')refreshCreator();document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id==='page-'+page));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));let names={overview:'Обзор портфеля',bonds:'Облигации',calendar:'Купонный календарь',income:'Фактические доходы',risk:'Здоровье портфеля',goals:'Финансовые цели',allocation:'Распределение средств',content:'Контент-план',performance:'Доходность и экспорт',placements:'Будущие размещения',home:'Content Hub',tech:'Tech & Gadgets',creator:'Creator Studio'};el('pageTitle').textContent=names[page]||'Content Hub';el('pageDesc').textContent=page==='allocation'?'Подушка, инвестиции и план на месяц':page==='calendar'?'Ожидаемые купоны по текущему количеству бумаг':page==='income'?'Исполненные выплаты, погашения и пополнения':page==='performance'?'Сравнение доходности по подтверждённым снимкам брокера':page==='placements'?'Новые выпуски, сроки размещения и подготовка черновиков':page==='bonds'?'Состав и характеристики облигационной части':'Долгосрочная структура, денежные потоки и редакторская очередь';requestAnimationFrame(()=>{renderCharts(page);if(page==='performance')renderPerformanceCharts()});}
+function showPage(page){state.page=page;if(page==='placements'&&state.placements)refreshPlacements();if(page==='creator')refreshCreator();document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id==='page-'+page));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));let names={assets:'Мой портфель',overview:'Обзор портфеля',bonds:'Облигации',calendar:'Купонный календарь',income:'Фактические доходы',risk:'Здоровье портфеля',goals:'Финансовые цели',allocation:'Распределение средств',content:'Контент-план',performance:'Доходность и экспорт',placements:'Будущие размещения',home:'Content Hub',tech:'Tech & Gadgets',creator:'Creator Studio'};el('pageTitle').textContent=names[page]||'Content Hub';el('pageDesc').textContent=page==='assets'?'Инвестиции · Аналитика · Цели':page==='allocation'?'Подушка, инвестиции и план на месяц':page==='calendar'?'Ожидаемые купоны по текущему количеству бумаг':page==='income'?'Исполненные выплаты, погашения и пополнения':page==='performance'?'Сравнение доходности по подтверждённым снимкам брокера':page==='placements'?'Новые выпуски, сроки размещения и подготовка черновиков':page==='bonds'?'Состав и характеристики облигационной части':'Долгосрочная структура, денежные потоки и редакторская очередь';requestAnimationFrame(()=>{renderCharts(page);if(page==='performance')renderPerformanceCharts()});}
 document.querySelectorAll('.nav button[data-page]').forEach(btn=>btn.addEventListener('click',()=>showPage(btn.dataset.page)));
 el('iisReviewLink').addEventListener('click',()=>{window.location.href='/iis'});
 document.querySelectorAll('.hub-project').forEach(btn=>btn.addEventListener('click',()=>showPage(btn.dataset.target)));
@@ -915,6 +929,9 @@ function renderCalendar(){let b=state.bonds,c=b.calendar;
 function renderIncome(){let months=state.bonds.actual_income.months;
  const sum=k=>months.reduce((s,m)=>s+(m[k].RUB||0),0);
  el('actualCoupons').textContent=rub(sum('coupons'));el('actualDividends').textContent=rub(sum('dividends'));
+ const capitalIncome=el('capitalIncomeMetric'),capitalDeposits=el('capitalDepositsMetric');
+ if(capitalIncome)capitalIncome.textContent=rub(sum('coupons')+sum('dividends'));
+ if(capitalDeposits)capitalDeposits.textContent=rub(sum('deposits'));
  el('actualRepayments').textContent=rub(sum('repayments'));el('actualDeposits').textContent=rub(sum('deposits'));
 }
 function renderRisk(){let a=state.risk;if(!a?.has_data){el('healthScore').textContent='н/д';return}
@@ -1455,4 +1472,4 @@ async function load(){try{
   }}
 window.addEventListener('load',load);
 setInterval(()=>{if(state.page==='placements')refreshPlacements()},60000);
-</script><script src="/static/assets.js?v=broker-reserve-snapshots"></script><script src="/static/daily-calendar.js?v=20261123-1"></script><script src="/static/demo-equity.js?v=20261125-split"></script><script src="/static/demo-history.js?v=20261127-1"></script><script src="/static/trading.js?v=20261202-win-rate"></script><script src="/static/news-ui.js"></script><script src="/static/paper-perps.js?v=btc-timing-study"></script><script src="/static/benchmarks.js?v=berkshire-tracking-20261202"></script><script src="/static/workspace.js?v=allocation"></script><script src="/static/life-quest.js?v=xp-reset"></script></body></html>
+</script><script src="/static/assets.js?v=capital-dashboard"></script><script src="/static/daily-calendar.js?v=20261123-1"></script><script src="/static/demo-equity.js?v=20261125-split"></script><script src="/static/demo-history.js?v=20261127-1"></script><script src="/static/trading.js?v=20261202-win-rate"></script><script src="/static/news-ui.js"></script><script src="/static/paper-perps.js?v=btc-timing-study"></script><script src="/static/benchmarks.js?v=berkshire-tracking-20261202"></script><script src="/static/workspace.js?v=capital-dashboard"></script><script src="/static/life-quest.js?v=xp-reset"></script></body></html>

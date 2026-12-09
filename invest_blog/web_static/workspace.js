@@ -15,7 +15,7 @@
     ['news', '◉ Новости', ['news']],
     ['tech', '⚙ Tech', ['tech']],
   ];
-  const labels = {'walt-agent':'Walt · ИИ-агент',trading:'Т-инвестиции демо',paper:'Walt демо',assets:'Все активы',walt:'Walt · Позиции',desk:'Общая очередь',content:'Инвестиции', tech:'Tech · Черновики', creator:'Creator Studio', news:'Новости · рынки и криптовалюты', publishing:'Публикация и история'};
+  const labels = {'walt-agent':'Walt · ИИ-агент',trading:'Т-инвестиции демо',paper:'Walt демо',assets:'Мой портфель',walt:'Walt · Позиции',desk:'Общая очередь',content:'Инвестиции', tech:'Tech · Черновики', creator:'Creator Studio', news:'Новости · рынки и криптовалюты', publishing:'Публикация и история'};
   const buttons = new Map(oldButtons.map(b => [b.dataset.page || 'iis', b]));
   // One newsroom: schedule, preview, sources and queue without extra tabs.
   const newsPage=txt('section','');newsPage.id='page-news';newsPage.className='section';

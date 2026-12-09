@@ -3,17 +3,22 @@
   const section = (id, html) => {
     const n=document.createElement('section');n.id='page-'+id;n.className='section';n.innerHTML=html;
     document.querySelector('main footer').before(n);
-    const b=txt('button',id==='assets'?'Все активы':'Walt');b.type='button';b.dataset.page=id;
-    b.onclick=()=>showPage(id);document.querySelector('.nav').append(b);
+    const b=txt('button',id==='assets'?'Мой портфель':'Walt');b.type='button';b.dataset.page=id;
+    b.onclick=()=>showPage(id);if(id==='assets')document.querySelector('.nav [data-page=overview]').before(b);else document.querySelector('.nav').append(b);
     return n;
   };
   section('assets', `
     <div class="editor-toolbar"><label>Показывать <select id="assetsFilter" class="editor-input"><option value="all">Весь капитал</option><option value="tinvest">Т-Инвестиции</option><option value="walt">Walt</option><option value="binance">Binance</option><option value="bybit">Bybit</option></select></label><div class="editor-buttons"><button type="button" id="assetsAdd">Добавить оценку</button><button type="button" id="assetsRefresh">Обновить обзор</button><button type="button" id="assetsSnapshot">Сохранить снимок</button><button type="button" id="assetsOpenWalt">Позиции Walt</button></div></div>
     <div id="assetsFeedback" role="status"></div><div id="assetsLiveStatus" class="capital-live-status"></div><div id="assetsWarnings"></div>
-    <div class="grid">
-      <div class="card half capital-hero"><div class="name">Стоимость портфеля</div><h2 id="assetsTotalRub">—</h2><p class="hint" id="assetsTotalHint"></p></div>
-      <div class="card half capital-hero capital-hero-secondary"><div class="name">Эквивалент в USD</div><h2 id="assetsTotalUsd">—</h2><p class="hint" id="assetsAvailable"></p></div>
-      <div class="card full capital-composition"><div class="editor-toolbar"><h2>Состав портфеля</h2>
+    <div class="grid capital-dashboard">
+      <div class="capital-summary">
+      <div class="card capital-hero"><div class="name">Стоимость портфеля</div><h2 id="assetsTotalRub">—</h2><p class="hint" id="assetsTotalHint"></p></div>
+      <div class="card capital-hero capital-hero-secondary"><div class="name">Эквивалент в USD</div><h2 id="assetsTotalUsd">—</h2><p class="hint" id="assetsAvailable"></p></div>
+      <div class="card capital-hero"><div class="name">Купоны и дивиденды</div><h2 id="capitalIncomeMetric">—</h2><p class="hint">Т-Инвестиции · за период</p></div>
+      <div class="card capital-hero"><div class="name">Внесено средств</div><h2 id="capitalDepositsMetric">—</h2><p class="hint">Т-Инвестиции · за период</p></div>
+      </div>
+      <div class="capital-dashboard-body">
+      <div class="card capital-composition"><div class="editor-toolbar"><h2>Распределение активов</h2>
         <div class="editor-buttons"><button type="button" id="capitalByMarkets" aria-pressed="true">По рынкам</button>
         <button type="button" id="capitalByPlatforms" aria-pressed="false">По площадкам</button></div></div>
         <div class="capital-layout">
@@ -21,6 +26,15 @@
           <div id="capitalLegend" class="capital-legend"></div>
         </div>
         <p class="hint" id="capitalChartNote"></p><p class="hint" id="capitalBrokerComposition"></p><div id="assetsAllocation" class="capital-breakdown"></div>
+      </div>
+      <div class="capital-dashboard-side">
+        <div id="capitalDashboardHistory"></div>
+        <section class="card capital-goal"><h2>Прогресс по целям</h2>
+          <div class="editor-toolbar"><strong>Капитал к концу 2026 года</strong><strong id="capitalGoalPercent">—</strong></div>
+          <progress id="capitalGoalProgress" max="100" aria-label="Прогресс к цели по капиталу"></progress>
+          <p class="hint" id="capitalGoalAmounts">—</p>
+        </section>
+      </div>
       </div>
       <div class="card full" id="depositPanel" hidden><h2>Вклады</h2><div id="depositRows"></div><div id="depositFeedback" role="status"></div></div>
       <dialog id="depositDialog" aria-labelledby="depositTitle">
@@ -73,7 +87,7 @@
   for(const id of ['history','alerts']){
     const card=el(id).closest('.card');
     card.classList.remove('wide');card.classList.add('full');
-    portfolioAnchor.before(card);
+    if(id==='history')el('capitalDashboardHistory').append(card);else portfolioAnchor.before(card);
   }
   portfolioAnchor.remove();
   const incomeGrid=el('page-income').querySelector('.grid');
@@ -716,6 +730,19 @@
     const totalUsd=filter==='walt'?walt:(totalRub!==null&&rate?Number(totalRub)/rate:null);
     el('assetsTotalRub').textContent=totalRub===null?'Нет полной оценки':rub(Number(totalRub));
     el('assetsTotalUsd').textContent=usd(totalUsd);
+    const goal = 1_000_000;
+    const capital = data.combined.total_rub;
+    const progress = el('capitalGoalProgress');
+    if(capital==null){
+      progress.removeAttribute('value');
+      el('capitalGoalPercent').textContent='—';
+      el('capitalGoalAmounts').textContent='Нет полной оценки капитала';
+    }else{
+      const share = Number(capital) / goal * 100;
+      progress.value=Math.max(0,Math.min(share,100));
+      el('capitalGoalPercent').textContent=num(share)+'%';
+      el('capitalGoalAmounts').textContent=rub(Number(capital))+' / '+rub(goal);
+    }
     el('assetsTotalHint').textContent=totalRub===null?'Доступные оценки показаны ниже.':'Сумма последних сохранённых оценок.';
     el('assetsAvailable').textContent=filter==='all'&&data.combined.available_rub!==null&&Number(data.combined.locked_rub)>0
       ?'Без заблокированных активов · '+rub(Number(data.combined.available_rub))+
