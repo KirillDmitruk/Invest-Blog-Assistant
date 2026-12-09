@@ -13,7 +13,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: vars.CLOUD_NEWS_ENABLED == 'true'
+    # Temporarily paused. Restore the repository-variable condition to resume.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:

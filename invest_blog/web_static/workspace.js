@@ -12,7 +12,6 @@
     ['cashflow', '▦ Денежные потоки', ['income', 'calendar']],
     ['trading', '◈ Т-инвестиции демо', ['trading']],
     ['paper', '◈ Walt демо', ['paper']],
-    ['news', '◉ Новости', ['news']],
     ['tech', '⚙ Tech', ['tech']],
   ];
   const labels = {'walt-agent':'Walt · ИИ-агент',trading:'Т-инвестиции демо',paper:'Walt демо',assets:'Мой портфель',walt:'Walt · Позиции',desk:'Общая очередь',content:'Инвестиции', tech:'Tech · Черновики', creator:'Creator Studio', news:'Новости · рынки и криптовалюты', publishing:'Публикация и история'};
@@ -23,7 +22,7 @@
   el('page-tech').after(newsPage);
   buttons.set('news',Object.assign(txt('button','Новости'),{type:'button'}));
   buttons.get('news').onclick=()=>showPage('news');
-  el('page-tech').querySelector('.hint').textContent='Черновики технологического блога. Лента новостей и управление отправкой доступны в разделе «Новости».';
+  el('page-tech').querySelector('.hint').textContent='Черновики технологического блога.';
   const desk=txt('section','');desk.id='page-desk';desk.className='section';
   desk.innerHTML='<div class="card"><div class="editor-toolbar"><h2>Редакционная очередь</h2><button type="button" class="editor-btn" id="deskRefresh">Обновить</button></div><p class="hint">Последние 100 материалов каждого блога и текущий Creator-план в одном списке. Открой материал для редактирования и проверки перед публикацией.</p><div class="editor-fields"><label>Найти материал<input class="editor-input" id="deskSearch" type="search" placeholder="Название или текст"></label><label>Направление<select class="editor-input" id="deskProject"><option value="">Все направления</option><option value="content">Инвестиции</option><option value="tech">Tech</option><option value="creator">Creator Studio</option></select></label></div><div id="deskFeedback" role="status"></div><div id="deskList"></div></div>';
   el('page-content').before(desk);
@@ -52,7 +51,7 @@
     if(page==='berkshire')el('berkshireAnalytics').open=true;
     if(page==='benchmark'||page==='berkshire')page='performance';
     if(['placements','walt-agent'].includes(page))page='home';
-    if(page==='publishing')page='news';
+    if(['publishing','news'].includes(page))page='home';
     if (page==='iis') {window.location.href='/iis';return}
     if (!el('page-'+page)) page='home';
     originalShowPage(page);
