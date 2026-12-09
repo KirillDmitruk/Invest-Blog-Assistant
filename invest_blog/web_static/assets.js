@@ -43,6 +43,7 @@
           <div><span class="name">Изменение капитала</span><strong id="capitalMonthlyChange">—</strong></div>
           <div><span class="name">Внешние пополнения минус выводы</span><strong id="capitalMonthlyFlow">—</strong></div>
           <div><span class="name">Купоны и дивиденды</span><strong id="capitalMonthlyIncome">—</strong></div>
+          <div><span class="name">Комиссии по журналу</span><strong id="capitalMonthlyFees">—</strong></div>
           <div><span class="name">Прочее изменение</span><strong id="capitalMonthlyResidual">—</strong></div>
         </div>
         <p id="capitalMonthlyStatus" class="hint" role="status"></p>
@@ -74,7 +75,9 @@ op-123,2026-01-15,deposit,1000,RUB,Пополнение</pre>
         </details>
         <details><summary>Подтвердить внешние движения</summary>
           <label>Чистая сумма в ₽ <input id="capitalMonthlyFlowInput" class="editor-input" inputmode="decimal" placeholder="Например, 5000 или −2000"></label>
-          <p class="hint">Введи разницу между всеми пополнениями извне и выводами за указанный период. Переводы между своими площадками не включай. Значение хранится в этом браузере.</p>
+          <p class="hint">Сверь чистую сумму внешних движений в рублях на дату снимка. Исключи переводы между своими площадками и учти операции в других валютах.</p>
+          <button type="button" id="capitalMonthlyConfirm">Подтвердить сумму</button>
+          <p class="hint" id="capitalMonthlyConfirmStatus" role="status"></p>
         </details>
       </section>
       <div class="card full" id="depositPanel" hidden><h2>Вклады</h2><div id="depositRows"></div><div id="depositFeedback" role="status"></div></div>
@@ -218,22 +221,33 @@ op-123,2026-01-15,deposit,1000,RUB,Пополнение</pre>
     const opening=rows.filter(row=>row.day<month+'-01').at(-1);
     const closing=rows.filter(row=>row.day.slice(0,7)===month).at(-1);
     const change=opening&&closing?Number(closing.total)-Number(opening.total):null;
-    const raw=flowInput.value.trim().replace('−','-').replace(',','.');
-    const flow=raw&&Number.isFinite(Number(raw))?Number(raw):null;
+    const confirmed=state.capital.confirmed_flows?.[month];
+    const savedFlow=closing&&confirmed?.through_day===closing.day?Number(confirmed.net_rub):null;
+    const candidate=totals.has('RUB')?totals.get('RUB')/100:null;
+    const flow=savedFlow??candidate;
+    const fees=movements.filter(row=>row.kind==='fee'&&row.currency==='RUB');
+    const feeTotal=fees.length?fees.reduce((sum,row)=>sum+Math.round(Number(row.amount)*100),0)/100:null;
+    const confirmButton=el('capitalMonthlyConfirm');
+    confirmButton.disabled=!closing;
+    confirmButton.dataset.through=closing?.day||'';
+    const suggested=savedFlow??candidate;
+    flowInput.placeholder=suggested==null?'Например, 5000 или −2000':String(suggested);
+    confirmButton.dataset.suggested=suggested??'';
     const income=state.income?.months?.find(row=>row.month===month)?.total_rub??null;
     const previousDay=new Date(Date.parse(month+'-01')-86400000).toISOString().slice(0,10);
     const lastCalendarDay=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).toISOString().slice(0,10);
     const expectedClose=month===currentMonth?latest:lastCalendarDay;
     const aligned=opening?.day===previousDay&&closing?.day===expectedClose;
-    const residual=aligned&&flow!=null&&income!=null?change-flow-Number(income):null;
+    const residual=aligned&&savedFlow!=null&&income!=null?change-savedFlow-Number(income)-(feeTotal??0):null;
     const money=value=>value==null?'—':(value>0?'+':'')+rub(value);
     el('capitalMonthlyChange').textContent=money(change);
-    el('capitalMonthlyFlow').textContent=money(flow);
+    el('capitalMonthlyFlow').textContent=money(flow)+(savedFlow==null&&candidate!=null?' · по рублёвым записям':'');
+    el('capitalMonthlyFees').textContent=money(feeTotal);
     el('capitalMonthlyIncome').textContent=money(income);
     el('capitalMonthlyResidual').textContent=money(residual);
     const period=change!=null?shortDate(opening.day)+' → '+shortDate(closing.day)+'. ':'Нужны снимки до начала и за выбранный месяц. ';
     el('capitalMonthlyStatus').textContent=period+(aligned
-      ? 'Прочее изменение включает переоценку, валютный курс, расходы и неучтённые операции.'
+      ? 'Прочее изменение включает переоценку, изменение курса и операции вне разбивки. Для расчёта подтвердите внешние движения.'
       : 'Доходы и движения показаны за выбранный месяц. Для расчёта остатка нужны снимки на границах периода.');
   }
   window.renderCapitalMonthlyChange=renderMonthlyChange;
@@ -241,6 +255,24 @@ op-123,2026-01-15,deposit,1000,RUB,Пополнение</pre>
   flowInput.addEventListener('change',()=>{
     try{localStorage.setItem(flowKey(),flowInput.value.trim());}catch{}
     renderMonthlyChange();
+  });
+  el('capitalMonthlyConfirm').addEventListener('click',async event=>{
+    const button=event.currentTarget;
+    const status=el('capitalMonthlyConfirmStatus');
+    const through=button.dataset.through;
+    const netRub=flowInput.value.trim().replace('−','-').replace(',','.')||button.dataset.suggested;
+    if(!netRub||!Number.isFinite(Number(netRub))){
+      status.textContent='Укажи чистую сумму в рублях. Если движений не было, введи 0.';
+      return;
+    }
+    button.disabled=true;
+    try{
+      await mutate('/monthly-flow','PUT',{through_day:through,net_rub:netRub});
+      state.capital=await getJson('/api/analytics/capital');
+      renderMonthlyChange();
+      status.textContent='Сумма подтверждена по '+shortDate(through)+'.';
+    }catch(error){status.textContent=errorText(error);}
+    finally{button.disabled=!button.dataset.through;}
   });
   const portfolioAnchor=el('assetsAnalyticsAnchor');
   for(const id of ['history','alerts']){

@@ -103,6 +103,9 @@ class WaltPortfolio:
                 CREATE TABLE IF NOT EXISTS walt_market_quotes (
                     symbol TEXT PRIMARY KEY, price_usd TEXT NOT NULL, as_of TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS confirmed_monthly_flows (
+                    month TEXT PRIMARY KEY, through_day TEXT NOT NULL, net_rub TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS manual_portfolio_operations (
                     source TEXT NOT NULL, reference TEXT NOT NULL, day TEXT NOT NULL,
                     kind TEXT NOT NULL, amount TEXT NOT NULL, currency TEXT NOT NULL,
@@ -617,7 +620,12 @@ class WaltPortfolio:
             if capture:
                 db.execute('BEGIN IMMEDIATE')
                 monthly_reports.observe(db, self._summary(db, account_ids), now())
-            return monthly_reports.recent_points(db)
+            points = monthly_reports.recent_points(db)
+            for row in db.execute('SELECT * FROM confirmed_monthly_flows'):
+                point = points.get(row['month'])
+                if point and point['as_of'] == row['through_day']:
+                    point['external_flow_rub'] = row['net_rub']
+            return points
 
     def capture(self, account_ids=()):
         with self.connect() as db:
@@ -721,6 +729,13 @@ class WaltPortfolio:
                 added += 1
             return added
 
+    def confirm_monthly_flow(self, through_day, net_rub):
+        day = through_day.isoformat()
+        with self.connect() as db:
+            db.execute('''INSERT INTO confirmed_monthly_flows VALUES (?,?,?)
+                ON CONFLICT(month) DO UPDATE SET through_day=excluded.through_day,net_rub=excluded.net_rub''',
+                (day[:7], day, amount(net_rub)))
+
     def cash_journal(self, db, account_ids, first, today):
         special = special_broker_accounts()
         owned = tuple(sorted(set(account_ids).union(
@@ -797,6 +812,9 @@ class WaltPortfolio:
         with self.connect() as db:
             config = monthly_reports.preferences(db)
             journal = self.cash_journal(db, account_ids, first, today)
+            flows = {row['month']: {'through_day':row['through_day'], 'net_rub':row['net_rub']}
+                     for row in db.execute('SELECT * FROM confirmed_monthly_flows WHERE month LIKE ?',
+                                           (f'{today.year}-%',))}
             daily_rows = db.execute('''SELECT day,capital_rub FROM full_portfolio_days
                 WHERE day BETWEEN ? AND ?''', (first.isoformat(), today.isoformat())).fetchall()
             rows = db.execute('''SELECT captured_at, payload FROM asset_valuation_history
@@ -842,7 +860,7 @@ class WaltPortfolio:
                 source: [{'day': day, 'total': value} for day, value in sorted(points.items())]
                 for source, points in source_history.items()
             },
-            'baseline': baseline, 'warnings': summary['warnings'], 'cash_journal': journal,
+            'baseline': baseline, 'warnings': summary['warnings'], 'cash_journal': journal, 'confirmed_flows': flows,
         }
 
 

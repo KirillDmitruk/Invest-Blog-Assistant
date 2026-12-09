@@ -51,6 +51,11 @@ class JournalImport(BaseModel):
     csv_text: str = Field(min_length=1, max_length=500_000)
 
 
+class MonthlyFlow(BaseModel):
+    through_day: date
+    net_rub: SignedMoney
+
+
 class Revision(BaseModel):
     revision: int = Field(ge=0, strict=True)
 
@@ -346,6 +351,15 @@ def register_walt_routes(app, db_path, require_editor, *, daily_broker_refresh=F
             raise HTTPException(503, str(exc)) from None
         store.save_bybit(snapshot, accounts())
         return {'status': 'saved'}
+
+    @router.put('/monthly-flow')
+    def confirm_monthly_flow(payload: MonthlyFlow, request: Request, background_tasks: BackgroundTasks):
+        require_editor(request)
+        if payload.through_day > now().date():
+            raise HTTPException(422, 'Дата расчёта не может быть в будущем.')
+        store.confirm_monthly_flow(payload.through_day, payload.net_rub)
+        background_tasks.add_task(save_monthly, accounts())
+        return {'status':'saved'}
 
     @router.post('/journal')
     def record_journal(payload: JournalOperation, request: Request):

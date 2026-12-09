@@ -134,6 +134,10 @@ def render_month(month, points):
             start = date.fromisoformat(point['baseline_period']+'-01')
             label = 'С начала '+MONTHS_GENITIVE[start.month-1]
         lines += [f'📈 {label} · {sign}{_rub(change)} ({sign}{percent(share(change,base))}) с учётом пополнений.']
+    if point.get('external_flow_rub') is not None:
+        flow = Decimal(point['external_flow_rub'])
+        sign = '+' if flow > 0 else ''
+        lines.append(f'↔️ Внешние пополнения за вычетом выводов по {as_of:%d.%m} · {sign}{_rub(flow)}')
     allocation = point['allocation']
     group_names = ('акции и акционные фонды','облигации','золото','крипта','деньги','прочее')
     mix = [name+' '+percent(allocation[key]) for key,name in zip(CLASSES,group_names) if allocation[key] is not None]
