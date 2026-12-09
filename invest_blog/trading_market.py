@@ -46,7 +46,7 @@ class FuturesMarket:
                 for r in result.get('instruments', []) if r.get('uid')
                 and r.get('instrumentType', '').lower() == 'futures'][:20]
 
-    def universe(self, clock, limit=8):
+    def universe(self, clock, limit=8, *, rotate=False):
         """Bounded diverse near-expiry sample; not a claim to scan the whole market."""
         result = self.read('InstrumentsService', 'Futures', {'instrumentStatus': 'INSTRUMENT_STATUS_BASE'})
         rows = []
@@ -71,10 +71,19 @@ class FuturesMarket:
                 continue
             seen.add(base)
             chosen.append(r['uid'])
-            if len(chosen) == limit:
-                break
-        return {'uids': chosen, 'eligible_contracts': len(rows),
-                'selection': f'До {limit} разных базовых активов, ближайшая действующая серия. Приоритет: валюты, нефть, индексы, золото и газ; это выборка, не весь рынок.'}
+        if rotate and len(chosen) > limit:
+            core_size = limit // 2
+            core, pool = chosen[:core_size], chosen[core_size:]
+            slots = limit - core_size
+            offset = (int(clock.timestamp()) // 7200 * slots) % len(pool)
+            chosen = core + (pool + pool)[offset:offset + slots]
+        selection = (
+            f'До {limit} базовых активов: постоянное ядро и ротация каждые два часа.'
+            if rotate else
+            f'До {limit} разных базовых активов, ближайшая действующая серия. Приоритет: валюты, нефть, индексы, золото и газ; это выборка, не весь рынок.'
+        )
+        return {'uids': chosen[:limit], 'eligible_contracts': len(rows),
+                'selection': selection}
 
     def contract(self, uid):
         future = self.read('InstrumentsService', 'FutureBy', {'idType': 'INSTRUMENT_ID_TYPE_UID', 'id': uid}).get('instrument')

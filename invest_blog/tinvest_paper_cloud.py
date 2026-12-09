@@ -81,6 +81,9 @@ class CloudMarket(FuturesMarket):
         self.session.verify = str(Path(__file__).resolve().parents[1]/'deploy/tbank-ca.pem')
         self.positions=positions;self.clock=clock;self.analyze=analyze;self.cache={}
 
+    def universe(self, clock):
+        return super().universe(clock, rotate=True)
+
     def snapshot(self,uid,clock=None):
         if uid in self.cache:
             value=self.cache[uid]
