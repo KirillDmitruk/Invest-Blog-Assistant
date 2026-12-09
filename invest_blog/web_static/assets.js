@@ -46,7 +46,8 @@
           <div><span class="name">Прочее изменение</span><strong id="capitalMonthlyResidual">—</strong></div>
         </div>
         <p id="capitalMonthlyStatus" class="hint" role="status"></p>
-        <details><summary>Журнал пополнений и выводов</summary>
+        <details><summary>Журнал операций</summary>
+          <label>Тип <select id="capitalJournalKind" class="editor-input"></select></label>
           <p class="hint" id="capitalJournalCoverage"></p>
           <p class="hint" id="capitalJournalNet"></p>
           <div class="scroll" id="capitalJournalRows"></div>
@@ -106,6 +107,15 @@
   const monthInput=el('capitalMonthlyPeriod');
   const flowInput=el('capitalMonthlyFlowInput');
   const flowKey=()=> 'content-hub:external-flow:'+monthInput.value;
+  const journalKinds={deposit:'Пополнения',withdrawal:'Выводы',purchase:'Покупки',sale:'Продажи',
+    conversion:'Конвертации',fee:'Комиссии',coupon:'Купоны',dividend:'Дивиденды',other:'Прочие операции'};
+  const journalKind=el('capitalJournalKind');
+  for(const [key,label] of Object.entries({'':'Все операции',...journalKinds})){
+    const option=txt('option',label);
+    option.value=key;
+    journalKind.append(option);
+  }
+  journalKind.addEventListener('change',renderMonthlyChange);
   let activeMonth='';
   function renderMonthlyChange(){
     const latest=state.capital?.as_of;
@@ -120,10 +130,11 @@
     }
     const journal=state.capital.cash_journal;
     const movements=(journal?.movements||[]).filter(row=>row.day.startsWith(month+'-'));
+    const cashMovements=movements.filter(row=>['deposit','withdrawal'].includes(row.kind));
     const totals=new Map();
-    for(const row of movements.filter(row=>row.transfer_status!=='matched'))totals.set(row.currency,(totals.get(row.currency)||0)+Math.round(Number(row.amount)*100));
+    for(const row of cashMovements.filter(row=>row.transfer_status!=='matched'))totals.set(row.currency,(totals.get(row.currency)||0)+Math.round(Number(row.amount)*100));
     const showMovement=(value,currency)=>(Number(value)>0?'+':'')+
-      (currency==='RUB'?rub(value):Number(value).toLocaleString('ru-RU',{minimumFractionDigits:2})+' '+currency);
+      (currency==='RUB'?rub(value):Number(value).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:8})+' '+currency);
     el('capitalJournalNet').textContent=totals.size
       ? 'Движения без найденной пары · '+[...totals].map(([currency,cents])=>showMovement(cents/100,currency)).join(' · ')
       : 'Движений без найденной пары нет.';
@@ -132,10 +143,16 @@
       ? 'Импорт Т‑Инвестиций · '+coverage.map(row=>'•'+row.account+' '+shortDate(row.first_day)+'–'+shortDate(row.last_day)).join(' · ')+'. '
       : 'За этот месяц подтверждённых периодов импорта Т‑Инвестиций нет. ')+
       'Walt — по записям в хабе. Журнал может включать переводы между своими счетами.';
-    table('capitalJournalRows',['Дата','Площадка','Движение','Сверка'],movements.map(row=>
-      [shortDate(row.day),row.source,showMovement(row.amount,row.currency),
-       row.transfer_status==='matched'?'Пара · '+row.counterparty.source+' · '+shortDate(row.counterparty.day):
-       row.transfer_status==='ambiguous'?'Несколько возможных пар':'Пара не найдена']));
+    const visible=journalKind.value?movements.filter(row=>row.kind===journalKind.value):movements;
+    table('capitalJournalRows',['Дата','Площадка','Операция','Сумма','Сверка'],visible.map(row=>{
+      const cash=['deposit','withdrawal'].includes(row.kind);
+      const status=!cash?'—':row.transfer_status==='matched'
+        ? 'Пара · '+row.counterparty.source+' · '+shortDate(row.counterparty.day)
+        : row.transfer_status==='ambiguous'?'Несколько возможных пар':'Пара не найдена';
+      const operation=journalKinds[row.kind]+(row.detail?' · '+row.detail:'');
+      return [shortDate(row.day),row.source,operation,(row.estimated?'≈ ':'')+
+        showMovement(row.amount,row.currency),status];
+    }));
     const rows=state.capital.history||[];
     const opening=rows.filter(row=>row.day<month+'-01').at(-1);
     const closing=rows.filter(row=>row.day.slice(0,7)===month).at(-1);

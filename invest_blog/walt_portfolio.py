@@ -673,6 +673,8 @@ class WaltPortfolio:
     def mark_cash_transfers(rows):
         debits, credits = {}, {}
         for index, row in enumerate(rows):
+            if row['kind'] not in ('deposit', 'withdrawal'):
+                continue
             value = Decimal(row['amount'])
             if value:
                 bucket = credits if value > 0 else debits
@@ -711,29 +713,53 @@ class WaltPortfolio:
         }
         if owned and db.execute("SELECT 1 FROM sqlite_master WHERE name='broker_operations'").fetchone():
             ids = ','.join('?' for _ in owned)
-            types = ','.join('?' for _ in kinds)
-            for row in db.execute(f'''SELECT account_id, executed_at, kind, amount, currency
-                    FROM broker_operations WHERE account_id IN ({ids}) AND kind IN ({types})
+            for row in db.execute(f'''SELECT account_id, executed_at, kind, amount, currency, raw_json
+                    FROM broker_operations WHERE account_id IN ({ids})
                     AND executed_at >= ? AND executed_at < ?''',
-                    (*owned, *kinds, (first-timedelta(days=1)).isoformat(),
+                    (*owned, (first-timedelta(days=1)).isoformat(),
                      (today+timedelta(days=1)).isoformat())):
                 stamp = datetime.fromisoformat(row['executed_at'].replace('Z', '+00:00'))
                 day = stamp.astimezone(tz).date() if stamp.tzinfo else stamp.date()
                 if first <= day <= today:
-                    value = abs(Decimal(row['amount'])) * WALT_CASH_SIGNS[kinds[row['kind']]]
+                    operation = json.loads(row['raw_json'])
+                    code = row['kind'].removeprefix('OPERATION_TYPE_')
+                    kind = kinds.get(row['kind'])
+                    if kind is None:
+                        if code.startswith(('BUY', 'SELL')):
+                            kind = 'conversion' if operation.get('instrumentType','').lower() == 'currency' else (
+                                'purchase' if code.startswith('BUY') else 'sale')
+                        elif 'FEE' in code:
+                            kind = 'fee'
+                        elif code == 'COUPON':
+                            kind = 'coupon'
+                        elif code in ('DIVIDEND', 'DIV_EXT'):
+                            kind = 'dividend'
+                        else:
+                            kind = 'other'
+                    value = Decimal(row['amount'])
+                    if kind in ('deposit', 'withdrawal'):
+                        value = abs(value) * WALT_CASH_SIGNS[kind]
                     movements.append({'day':day.isoformat(), 'source':'Т-Инвестиции · •'+row['account_id'][-4:],
-                                      'amount':amount(value), 'currency':row['currency'].upper(), 'account':row['account_id']})
+                                      'kind':kind, 'detail':operation.get('name') or code,
+                                      'amount':str(value), 'currency':row['currency'].upper(), 'account':row['account_id']})
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='operation_import_ranges'").fetchone():
                 coverage = [dict(row) for row in db.execute(f'''SELECT
                     substr(account_id,-4) AS account, max(first_day,?) AS first_day,
                     min(last_day,?) AS last_day FROM operation_import_ranges
                     WHERE account_id IN ({ids}) AND last_day >= ? AND first_day <= ?
                     ORDER BY first_day''', (first.isoformat(), today.isoformat(), *owned, first.isoformat(), today.isoformat()))]
-        for row in db.execute('''SELECT occurred_on, kind, cents FROM walt_cash_movements
-                WHERE voided=0 AND kind IN ('deposit','withdrawal') AND occurred_on BETWEEN ? AND ?''',
+        for row in db.execute('''SELECT occurred_on, kind, cents, purchase_symbol FROM walt_cash_movements
+                WHERE voided=0 AND kind IN ('deposit','withdrawal','purchase','sale') AND occurred_on BETWEEN ? AND ?''',
                 (first.isoformat(), today.isoformat())):
             value = Decimal(row['cents']) / 100 * WALT_CASH_SIGNS[row['kind']]
-            movements.append({'day':row['occurred_on'], 'source':'Walt', 'amount':amount(value), 'currency':'USDT', 'account':'walt'})
+            movements.append({'day':row['occurred_on'], 'source':'Walt', 'amount':amount(value), 'currency':'USDT', 'account':'walt',
+                              'kind':row['kind'], 'detail':row['purchase_symbol'] or ''})
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='walt_dividend_receipts'").fetchone():
+            for row in db.execute('''SELECT paid_on, symbol, usd, source FROM walt_dividend_receipts
+                    WHERE paid_on BETWEEN ? AND ?''', (first.isoformat(), today.isoformat())):
+                movements.append({'day':row['paid_on'], 'source':'Walt', 'kind':'dividend',
+                                  'amount':row['usd'], 'currency':'USD', 'account':'walt',
+                                  'detail':row['symbol'], 'estimated':row['source']=='estimated'})
         self.mark_cash_transfers(movements)
         return {'movements':sorted(movements,key=lambda row:row['day'],reverse=True), 'broker_coverage':coverage}
 
