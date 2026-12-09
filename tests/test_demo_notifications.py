@@ -57,7 +57,7 @@ def test_walt_summary_includes_all_btc_timing_variants():
     state = initial()
     variant = initial()
     variant.update(
-        closed=[{'net_pnl': '20', 'risk': '10'}],
+        closed=[{'net_pnl': '20', 'risk': '40', 'initial_risk': '10'}],
         equity='9900', high_water='10000',
     )
     state['btc_timing_study'] = {'control': initial(), '5m': variant, '15m': initial()}

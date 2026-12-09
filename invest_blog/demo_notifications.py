@@ -69,7 +69,7 @@ def btc_timing_lines(state):
         net = sum((number(trade.get('net_pnl')) or Decimal(0) for trade in trades), Decimal(0))
         results = []
         for trade in trades:
-            pnl, risk = number(trade.get('net_pnl')), number(trade.get('risk'))
+            pnl, risk = number(trade.get('net_pnl')), number(trade.get('initial_risk'))
             if pnl is not None and risk is not None and risk > 0:
                 results.append(pnl / risk)
         average = f' · среднее {amount(sum(results) / len(results), True)}R' if results else ''
@@ -112,7 +112,9 @@ def walt_summary(state, changes=()):
         icon = '🟢' if net > 0 else '🔴' if net < 0 else '⚪'
         reason = reasons.get(p['reason'], p['reason'])
         lines.append(f'{icon} {p["symbol"]} · {side(p["side"])} · {result(p.get("net_pnl"), p.get("margin"), unit)}')
-        lines.append(f'   {stamp(p["closed_at"])} · {reason}')
+        peak = number(p.get('observed_peak_r'))
+        excursion = f' · пик до закрытия {amount(peak)}R' if peak is not None else ''
+        lines.append(f'   {stamp(p["closed_at"])} · {reason}{excursion}')
     if not recent:
         lines.append('Закрытых сделок пока нет.')
     lines.extend(btc_timing_lines(state))
@@ -154,8 +156,10 @@ def futures_summary(after, changes=()):
         pnl = number(trade['net_pnl'])
         icon = '🟢' if pnl is not None and pnl > 0 else '🔴' if pnl is not None and pnl < 0 else '⚪'
         direction = side(trade['side']) if trade['side'] in ('long','short') else 'направление неизвестно'
+        peak = number(trade.get('observed_peak_r'))
+        excursion = f' · пик до закрытия {amount(peak)}R' if peak is not None else ''
         lines.extend((f'{icon} {trade["symbol"]} · {direction} · {result(pnl, trade["margin"], "₽")}',
-                      f'   {stamp(trade["closed_at"])} · {str(trade["reason"])[:160]}'))
+                      f'   {stamp(trade["closed_at"])} · {str(trade["reason"])[:160]}{excursion}'))
     if not after['recent_closed']:
         lines.append('Закрытых сделок пока нет.')
     if state.get('auto_pause_reason'):

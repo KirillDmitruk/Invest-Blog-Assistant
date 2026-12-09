@@ -180,6 +180,7 @@ class TradingLab:
                     'price': str(fill), 'pnl_before_exit_fee': cash(pnl), 'fee': cash(fee), 'reason': reason,
                     'entry_margin':p.get('entry_margin'),'entry_fee':p.get('entry_fee'),
                     'entry':p['entry'],'opened_at':p['opened_at'],'stop':p['stop'],'target':p['target'],
+                    'observed_peak_r':p.get('observed_peak_r'),
                     'quoted_at': snapshot['quoted_at']}, clock)
         del state['positions'][uid]
         from .trading_rules_v2 import VERSION
@@ -217,8 +218,13 @@ class TradingLab:
                         fill=(min(o,D(p['stop'])) if direction>0 else max(o,D(p['stop']))) if hit_stop else D(p['target'])
                         self._close(db,state,uid,{**s,'price':str(fill),'quoted_at':b['time']},'Стоп по минутной свече' if hit_stop else 'Цель по минутной свече',stamp)
                         closed.add(uid);replayed=True;break
+                    entry = D(p['entry'])
+                    favorable = h-entry if direction > 0 else entry-l
+                    distance = abs(entry-D(p['stop']))
+                    if distance > 0:
+                        p['observed_peak_r'] = str(max(D(p.get('observed_peak_r','0')), favorable/distance))
+                    p['protection_until'] = (stamp+timedelta(minutes=1)).isoformat()
                 if replayed:continue
-                p['protection_until']=clock.replace(second=0,microsecond=0).isoformat()
             expiry=c.get('expires_at')
             if s['tradeable'] and expiry and datetime.fromisoformat(expiry.replace('Z','+00:00'))<=clock+timedelta(days=1):
                 self._close(db,state,uid,s,'Выход перед окончанием торгов контрактом',clock);closed.add(uid);continue

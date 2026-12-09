@@ -32,7 +32,8 @@ def closed_trade_report(db):
         recent.append((timestamp, {'symbol':ticker,'side':detail.get('side') or (opened.removeprefix('open_') if opened else None),
                                   'net_pnl':str(pnl) if pnl is not None else None,
                                   'margin':detail.get('entry_margin') or entry.get('entry_margin'),
-                                  'closed_at':at,'reason':detail.get('reason') or 'закрытие'}))
+                                  'closed_at':at,'reason':detail.get('reason') or 'закрытие',
+                                  'observed_peak_r':detail.get('observed_peak_r')}))
         recent.sort(key=lambda item:item[0], reverse=True)
         del recent[3:]
     daily = [{**day, 'net_pnl':None if day['unmatched'] else format(day['net_pnl'].quantize(Decimal('.01')), 'f')}

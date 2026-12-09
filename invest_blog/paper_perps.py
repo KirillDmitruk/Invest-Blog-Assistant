@@ -143,6 +143,10 @@ class PaperEngine:
                 self.close(key,min(stop,o) if direction==1 else max(stop,o),b['t'],'stop');return
             if hit_take:
                 self.close(key,take,b['t'],'take');return
+            favorable = (h-num(p['entry'])) if direction == 1 else (num(p['entry'])-l)
+            distance = abs(num(p['entry'])-num(p['stop']))
+            if distance > 0:
+                p['observed_peak_r'] = amount(max(num(p.get('observed_peak_r','0')), favorable/distance))
             p['checked_until']=b['t']+60
         accrue(now)
         p['mark']=amount(quote);p['marked_at']=observation['at'];p.pop('data_error',None)
@@ -197,6 +201,7 @@ class PaperEngine:
             'quantity':amount(qty),'entry':amount(entry),'mark':amount(price),'margin':amount(margin),'entry_fee':amount(fee),
             'stop':amount(stop),'take':amount(take),'risk':amount(qty*per_unit),'funding_reserve':amount(qty*funding_reserve),'funding_paid':'0','maintenance':quote['maintenance'],
             'opened_at':now,'marked_at':now,'checked_until':int(now//60+1)*60,'funding_until':now,'source_report':report_id}
+        p['initial_risk'] = p['risk']
         if row.get('experiment') == 'btc_selloff':
             p['experiment'] = 'btc_selloff'
         s.setdefault('reentry_required',{}).pop(key,None)

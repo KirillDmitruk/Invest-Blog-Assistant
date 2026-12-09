@@ -179,7 +179,8 @@ def monitor_btc(state, packet, market, now):
             'short' if max(close, mark) < low else
             'long' if min(close, mark) > high else 'wait'
         )
-        watch['closed_at'] = end
+        watch.update(closed_at=end, candle_close=str(close),
+                     short_below=str(low), long_above=str(high))
     except Exception:
         watch['timing'] = 'unavailable'
 
