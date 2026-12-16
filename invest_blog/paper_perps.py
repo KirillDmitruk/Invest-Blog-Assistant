@@ -142,6 +142,12 @@ class PaperEngine:
             if hit_stop: # Stop wins when both levels occur in one minute.
                 self.close(key,min(stop,o) if direction==1 else max(stop,o),b['t'],'stop');return
             if hit_take:
+                # Count the target bar in the observed favorable excursion before
+                # closing; otherwise a target fill can be recorded below 1R MFE.
+                favorable = (h-num(p['entry'])) if direction == 1 else (num(p['entry'])-l)
+                distance = abs(num(p['entry'])-num(p['stop']))
+                if distance > 0:
+                    p['observed_peak_r'] = amount(max(num(p.get('observed_peak_r','0')), favorable/distance))
                 self.close(key,take,b['t'],'take');return
             favorable = (h-num(p['entry'])) if direction == 1 else (num(p['entry'])-l)
             distance = abs(num(p['entry'])-num(p['stop']))

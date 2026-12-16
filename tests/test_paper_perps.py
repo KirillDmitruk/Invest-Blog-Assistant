@@ -64,6 +64,15 @@ def test_intraminute_stop_and_take_chooses_stop_and_never_reopens_same_report():
     assert num(e.state['closed'][-1]['net_pnl'])<0
     e.cycle(report(),m,t+60);assert not e.state['positions']
 
+def test_target_bar_is_included_in_observed_favorable_excursion():
+    e,m=opened();p=e.state['positions']['1'];t=p['checked_until']
+    m.bars=[{'t':t,'o':'100','h':p['take'],'l':'99','c':p['take']}]
+    e.cycle(report(),m,t+60)
+    trade=e.state['closed'][-1]
+    expected=(num(p['take'])-num(p['entry']))/abs(num(p['entry'])-num(p['stop']))
+    assert trade['reason']=='take'
+    assert num(trade['observed_peak_r'])>=expected
+
 def test_gap_at_open_does_not_fill_at_unavailable_stop_price():
     e,m=opened();p=e.state['positions']['1'];t=p['checked_until']
     m.bars=[{'t':t,'o':'90','h':'92','l':'88','c':'91'}]

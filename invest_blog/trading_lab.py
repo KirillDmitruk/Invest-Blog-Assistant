@@ -215,6 +215,12 @@ class TradingLab:
                     hit_stop=l<=D(p['stop']) if direction>0 else h>=D(p['stop'])
                     hit_take=h>=D(p['target']) if direction>0 else l<=D(p['target'])
                     if hit_stop or hit_take:
+                        # Stop still wins ambiguous OHLC bars. For a target-only
+                        # bar, include its favorable excursion before recording the close.
+                        if hit_take and not hit_stop:
+                            favorable=(h-D(p['entry'])) if direction>0 else (D(p['entry'])-l)
+                            distance=abs(D(p['entry'])-D(p['stop']))
+                            if distance>0:p['observed_peak_r']=str(max(D(p.get('observed_peak_r','0')),favorable/distance))
                         fill=(min(o,D(p['stop'])) if direction>0 else max(o,D(p['stop']))) if hit_stop else D(p['target'])
                         self._close(db,state,uid,{**s,'price':str(fill),'quoted_at':b['time']},'Стоп по минутной свече' if hit_stop else 'Цель по минутной свече',stamp)
                         closed.add(uid);replayed=True;break
@@ -240,6 +246,10 @@ class TradingLab:
             stop = price <= D(p['stop']) if direction > 0 else price >= D(p['stop'])
             target = price >= D(p['target']) if direction > 0 else price <= D(p['target'])
             if s['tradeable'] and (stop or target):
+                if target and not stop:
+                    favorable=(price-D(p['entry']))*direction
+                    distance=abs(D(p['entry'])-D(p['stop']))
+                    if distance>0:p['observed_peak_r']=str(max(D(p.get('observed_peak_r','0')),favorable/distance))
                 self._close(db, state, uid, s, 'Стоп' if stop else 'Цель', clock)
                 closed.add(uid)
         values = account_values(state)

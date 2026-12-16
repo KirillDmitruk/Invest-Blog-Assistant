@@ -60,6 +60,41 @@ def test_minute_replay_stop_first_and_gap_fill_tick_value(tmp_path):
     assert Decimal(t['detail']['pnl_before_exit_fee'])==-500 # 10 contracts × 5 ticks × RUB10
 
 
+def test_target_minute_is_included_in_observed_favorable_excursion(tmp_path):
+    lab=seed(tmp_path/'new.db');now=datetime(2026,11,23,10,tzinfo=timezone.utc)
+    c={'uid':'x','ticker':'X','tick':'2','tick_value':'10','margin_long':'1000','margin_short':'1000','expires_at':(now+timedelta(days=30)).isoformat()}
+    snap={'contract':c,'price':'100','quoted_at':now.isoformat(),'tradeable':True,'candles':[]}
+    with lab.db() as db:
+        state=lab._load(db);state['watchlist']={'x':c}
+        lab._open(db,state,'x',snap,{'atr':'2'},'long',now);lab._save(db,state)
+    position=lab.overview()['state']['positions']['x']
+    later=now+timedelta(minutes=3)
+    snap['protection_candles']=[{'time':(now+timedelta(minutes=1)).isoformat(),
+        'open':position['entry'],'low':position['entry'],'high':position['target'],'close':position['target']}]
+    with lab.db() as db:
+        state=lab._load(db);lab._mark(db,state,{'x':snap},later);lab._save(db,state)
+    trade=lab.overview()['trades'][0]['detail']
+    expected=(Decimal(position['target'])-Decimal(position['entry']))/abs(Decimal(position['entry'])-Decimal(position['stop']))
+    assert trade['reason']=='Цель по минутной свече'
+    assert Decimal(trade['observed_peak_r'])>=expected
+
+
+def test_target_quote_is_included_in_observed_favorable_excursion(tmp_path):
+    lab=seed(tmp_path/'new.db');now=datetime(2026,11,23,10,tzinfo=timezone.utc)
+    c={'uid':'x','ticker':'X','tick':'2','tick_value':'10','margin_long':'1000','margin_short':'1000','expires_at':(now+timedelta(days=30)).isoformat()}
+    snap={'contract':c,'price':'100','quoted_at':now.isoformat(),'tradeable':True,'candles':[]}
+    with lab.db() as db:
+        state=lab._load(db);state['watchlist']={'x':c}
+        lab._open(db,state,'x',snap,{'atr':'2'},'long',now);lab._save(db,state)
+    position=lab.overview()['state']['positions']['x']; snap['price']=str(Decimal(position['target'])+Decimal(c['tick']))
+    with lab.db() as db:
+        state=lab._load(db);lab._mark(db,state,{'x':snap},now+timedelta(seconds=30));lab._save(db,state)
+    trade=lab.overview()['trades'][0]['detail']
+    expected=(Decimal(snap['price'])-Decimal(position['entry']))/abs(Decimal(position['entry'])-Decimal(position['stop']))
+    assert trade['reason']=='Цель'
+    assert Decimal(trade['observed_peak_r'])>=expected
+
+
 def test_invalid_batch_does_not_become_a_trade(monkeypatch):
     monkeypatch.setenv('CF_ACCOUNT_ID','account');monkeypatch.setenv('CF_AI_TOKEN','fake')
     import invest_blog.tinvest_paper_cloud as module
