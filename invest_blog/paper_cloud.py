@@ -63,6 +63,41 @@ class PublicPaperMarket:
         expected=set(range(int(since//3600+1)*3600,int(now//3600)*3600+1,3600))
         if expected-set(f['t'] for f in funding):raise ValueError('Incomplete settled funding history')
         q['fundings']=funding;return q
+
+def recover_position_history(engine,market,now,window_seconds=8*3600):
+    """Replay one bounded chunk of verifiable public history for each stale PAPER position."""
+    end_limit=int(now//60)*60
+    for key in list(engine.state['positions']):
+        position=engine.state['positions'].get(key)
+        if not position:continue
+        checked=int(position.get('checked_until',position['opened_at']))
+        funding_until=float(position.get('funding_until',position['opened_at']))
+        cursor=int(min(checked,funding_until)//60*60)
+        if end_limit-cursor<=window_seconds:continue
+        end=cursor+window_seconds
+        bars=market.bars(int(key),checked,end)
+        start=max(int(position['opened_at']//60+1)*60,checked)
+        expected_bars=list(range(start,end,60))
+        if [bar['t'] for bar in bars]!=expected_bars:
+            raise ValueError('Incomplete public minute history during PAPER recovery')
+        funding_start=int(funding_until//3600*3600)
+        items=market.get('fundings',{'market_id':int(key),'resolution':'1h','start_timestamp':funding_start,
+            'end_timestamp':end,'count_back':12}).get('fundings',[])
+        fundings=[];seen=set()
+        for item in items:
+            stamp=int(item['timestamp']);value=num(item['value'])
+            if stamp in seen or item.get('direction') not in ('long','short') or value<0:
+                raise ValueError('Invalid funding history during PAPER recovery')
+            seen.add(stamp)
+            if funding_start<=stamp<=end:
+                fundings.append({'t':stamp,'value':str(value),'direction':item['direction']})
+        expected_funding=set(range(int(funding_until//3600+1)*3600,int(end//3600)*3600+1,3600))
+        if expected_funding-set(row['t'] for row in fundings):
+            raise ValueError('Incomplete settled funding history during PAPER recovery')
+        if not bars:raise ValueError('No closed candles during PAPER recovery')
+        observation={'symbol':position['symbol'],'price':bars[-1]['c'],'at':end,'bars':bars,
+                     'fundings':fundings,'maintenance':position['maintenance']}
+        engine.monitor(key,observation,end)
     def entry(self,ident,now):
         q=self.quote(ident,now);bars=self.bars(ident,now-180,now)
         if not bars or bars[-1]['t']+60<now-120 or not any(num(b['h'])>num(b['l']) for b in bars):raise ValueError('No fresh moving minute data for entry')
@@ -209,6 +244,8 @@ def main():
         engine=PaperEngine(previous);packet=latest_report(now)
         market=PublicPaperMarket()
         monitor_btc(engine.state,packet,market,now)
+        try:recover_position_history(engine,market,now)
+        except Exception:pass # Keep all positions and entries guarded until a complete chunk is verifiable.
         study_packet=packet
         if packet:
             study_packet={**packet, 'rows':[dict(row,entry_blockers=list(row.get('entry_blockers', [])))
