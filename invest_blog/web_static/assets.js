@@ -14,7 +14,6 @@
       <div class="capital-summary">
       <div class="card capital-hero"><div class="name">Стоимость портфеля</div><h2 id="assetsTotalRub">—</h2><p class="hint" id="assetsTotalHint"></p></div>
       <div class="card capital-hero capital-hero-secondary"><div class="name">Эквивалент в USD</div><h2 id="assetsTotalUsd">—</h2><p class="hint" id="assetsAvailable"></p></div>
-      <div class="card capital-hero"><div class="name">Купоны и дивиденды</div><h2 id="capitalIncomeMetric">—</h2><p class="hint">Т-Инвестиции · за период</p></div>
       <div class="card capital-hero"><div class="name">Внесено средств</div><h2 id="capitalDepositsMetric">—</h2><p class="hint">Т-Инвестиции · за период</p></div>
       </div>
       <div class="capital-dashboard-body">

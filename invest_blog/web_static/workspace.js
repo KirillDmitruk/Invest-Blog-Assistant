@@ -7,14 +7,13 @@
   document.querySelector('.top').after(tabs);
   const groups = [
     ['home', '⌂ Главная', ['home']],
-    ['analytics', '◫ Аналитика', ['performance']],
-    ['portfolio', '▤ Портфель', ['assets', 'walt', 'bonds', 'risk', 'iis', 'allocation']],
-    ['cashflow', '▦ Денежные потоки', ['income', 'calendar']],
+    ['analytics', '◫ Аналитика', ['income', 'performance']],
+    ['portfolio', '▤ Портфель', ['assets', 'walt', 'iis', 'allocation']],
     ['trading', '◈ Т-инвестиции демо', ['trading']],
     ['paper', '◈ Walt демо', ['paper']],
     ['tech', '⚙ Tech', ['tech']],
   ];
-  const labels = {'walt-agent':'Walt · ИИ-агент',trading:'Т-инвестиции демо',paper:'Walt демо',assets:'Мой портфель',walt:'Walt · Позиции',desk:'Общая очередь',content:'Инвестиции', tech:'Tech · Черновики', creator:'Creator Studio', news:'Новости · рынки и криптовалюты', publishing:'Публикация и история'};
+  const labels = {'walt-agent':'Walt · ИИ-агент',trading:'Т-инвестиции демо',paper:'Walt демо',assets:'Мой портфель',walt:'Walt · Позиции',income:'Доходность',performance:'Сравнение доходности',desk:'Общая очередь',content:'Инвестиции', tech:'Tech · Черновики', creator:'Creator Studio', news:'Новости · рынки и криптовалюты', publishing:'Публикация и история'};
   const buttons = new Map(oldButtons.map(b => [b.dataset.page || 'iis', b]));
   // One newsroom: schedule, preview, sources and queue without extra tabs.
   const newsPage=txt('section','');newsPage.id='page-news';newsPage.className='section';
@@ -46,6 +45,8 @@
   const originalShowPage = showPage;
   showPage = function(page) {
     if(page==='overview')page='assets';
+    if(page==='calendar')page='income';
+    if(['bonds','risk'].includes(page))page='assets';
     if(['editorial','desk','content','creator'].includes(page))page='home';
     if(['strategy','goals'].includes(page))page='assets';
     if(page==='berkshire')el('berkshireAnalytics').open=true;

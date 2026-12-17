@@ -231,8 +231,8 @@
   <p class="hint" id="waltIncomeFeedback" role="status"></p>
  </div>
  <div class="card full">
-  <h2>Фактические купоны и дивиденды, ₽</h2>
-  <div class="income-legend"><span style="--series:#74bcfa">Купоны Т‑Инвестиций</span><span style="--series:#4ed0b5">Дивиденды Т‑Инвестиций</span><span style="--series:#ad96ed">Дивиденды Walt</span></div>
+  <h2 id="incomePageTitle">Доходность выплат</h2>
+  <div class="income-legend"><span style="--series:#f4c84a">Т‑Инвестиции · купоны и дивиденды</span><span style="--series:#65aaff">Walt · дивиденды</span></div>
   <p id="waltIncomeChartSummary" class="hint"></p>
   <div class="chart"><canvas id="overviewIncome"></canvas></div>
   <p class="hint" id="combinedIncomeStatus" role="status">Загружаем доходы за 12 месяцев…</p>
@@ -269,7 +269,7 @@
  <div class="card metric"><div class="name">Дивиденды за период</div><div class="value" id="actualDividends">—</div><div class="help">₽, по импортированной истории</div></div>
  <div class="card metric"><div class="name">Погашения за период</div><div class="value" id="actualRepayments">—</div><div class="help">₽, возврат капитала, не прибыль</div></div>
  <div class="card metric"><div class="name">Пополнения за период</div><div class="value" id="actualDeposits">—</div><div class="help">₽, не инвестиционный доход</div></div>
- <div class="card full"><h2>Поступления по месяцам</h2><div class="chart"><canvas id="actualIncome"></canvas></div><p class="hint">Данные по исполненным операциям, без искусственного пересчёта других валют. Текущий месяц не завершён.</p></div>
+ <div class="card full"><h2>Поступления по месяцам</h2><div class="chart"><canvas id="actualIncome"></canvas></div><p class="hint">Т‑Инвестиции и учтённые дивиденды Walt, ₽. Текущий месяц неполный.</p></div>
  <div class="card full"><div class="note">Полученные купоны и дивиденды — денежные потоки, а не полная доходность портфеля. Пополнения и погашения отражаются отдельно. Налоги и комиссии пока не учитываются в этих суммах отдельно.</div></div>
 </div>
 </section>
@@ -398,7 +398,7 @@ const state={overview:null,bonds:null,risk:null,goals:null,editorToken:null,edit
 function table(id,heads,rows){let holder=el(id);let t=document.createElement('table');let h=document.createElement('tr');heads.forEach(x=>h.append(txt('th',x)));t.append(h);if(!rows.length){holder.replaceChildren(txt('p','Нет данных для таблицы.'));return;}rows.forEach(row=>{const tr=document.createElement('tr');row.forEach(value=>tr.append(txt('td',value)));t.append(tr)});holder.replaceChildren(t)}
 function alertNode(message,kind='info'){let d=txt('div',message);d.className='alert'+(kind==='attention'||kind==='warning'?' warning':'');return d}
 function currencyMap(obj){return Object.entries(obj||{}).map(([c,v])=>c==='RUB'?rub(v):num(v)+' '+c).join(' · ')||'—'}
-function showPage(page){state.page=page;if(page==='placements'&&state.placements)refreshPlacements();if(page==='creator')refreshCreator();document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id==='page-'+page));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));let names={assets:'Мой портфель',overview:'Обзор портфеля',bonds:'Облигации',calendar:'Купонный календарь',income:'Фактические доходы',risk:'Здоровье портфеля',goals:'Финансовые цели',allocation:'Распределение средств',content:'Контент-план',performance:'Доходность и экспорт',placements:'Будущие размещения',home:'Content Hub',tech:'Tech & Gadgets',creator:'Creator Studio'};el('pageTitle').textContent=names[page]||'Content Hub';el('pageDesc').textContent=page==='assets'?'Инвестиции · Аналитика · Цели':page==='allocation'?'Подушка, инвестиции и план на месяц':page==='calendar'?'Ожидаемые купоны по текущему количеству бумаг':page==='income'?'Исполненные выплаты, погашения и пополнения':page==='performance'?'Сравнение доходности по подтверждённым снимкам брокера':page==='placements'?'Новые выпуски, сроки размещения и подготовка черновиков':page==='bonds'?'Состав и характеристики облигационной части':'Долгосрочная структура, денежные потоки и редакторская очередь';requestAnimationFrame(()=>{renderCharts(page);if(page==='performance')renderPerformanceCharts()});}
+function showPage(page){state.page=page;if(page==='placements'&&state.placements)refreshPlacements();if(page==='creator')refreshCreator();if(['assets','income','overview'].includes(page)&&typeof loadPayouts==='function')loadPayouts();document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id==='page-'+page));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));let names={assets:'Мой портфель',overview:'Обзор портфеля',bonds:'Облигации',calendar:'Купонный календарь',income:'Фактические доходы',risk:'Здоровье портфеля',goals:'Финансовые цели',allocation:'Распределение средств',content:'Контент-план',performance:'Доходность и экспорт',placements:'Будущие размещения',home:'Content Hub',tech:'Tech & Gadgets',creator:'Creator Studio'};el('pageTitle').textContent=names[page]||'Content Hub';el('pageDesc').textContent=page==='assets'?'Инвестиции · Аналитика · Цели':page==='allocation'?'Подушка, инвестиции и план на месяц':page==='calendar'?'Ожидаемые купоны по текущему количеству бумаг':page==='income'?'Исполненные выплаты, погашения и пополнения':page==='performance'?'Сравнение доходности по подтверждённым снимкам брокера':page==='placements'?'Новые выпуски, сроки размещения и подготовка черновиков':page==='bonds'?'Состав и характеристики облигационной части':'Долгосрочная структура, денежные потоки и редакторская очередь';requestAnimationFrame(()=>{renderCharts(page);if(page==='performance')renderPerformanceCharts()});}
 document.querySelectorAll('.nav button[data-page]').forEach(btn=>btn.addEventListener('click',()=>showPage(btn.dataset.page)));
 el('iisReviewLink').addEventListener('click',()=>{window.location.href='/iis'});
 document.querySelectorAll('.hub-project').forEach(btn=>btn.addEventListener('click',()=>showPage(btn.dataset.target)));
@@ -696,11 +696,13 @@ const payoutLabels={coupons:'Купоны',dividends:'Дивиденды',repaym
 function renderCombinedIncomeChart(){
  const months=state.income?.months;
  if(!months)return;
- chart('overviewIncome','bar',months.map(row=>row.month),[
-  {label:'Купоны Т‑Инвестиций',data:months.map(row=>row.coupons_rub),backgroundColor:COLORS[0]},
-  {label:'Дивиденды Т‑Инвестиций',data:months.map(row=>row.dividends_rub),backgroundColor:COLORS[1]},
-  {label:'Дивиденды Walt',data:months.map(row=>row.walt_rub),backgroundColor:COLORS[3],minBarLength:3},
- ]);
+ const year=String(new Date().getFullYear()),rows=months.filter(row=>row.month.startsWith(year+'-'));
+ const series=[
+  {label:'Т‑Инвестиции · купоны и дивиденды',data:rows.map(row=>(Number(row.coupons_rub)||0)+(Number(row.dividends_rub)||0)),backgroundColor:'#f4c84a',borderColor:'#f4c84a'},
+  {label:'Walt · дивиденды',data:rows.map(row=>row.walt_rub),backgroundColor:'#65aaff',borderColor:'#65aaff',minBarLength:3},
+ ];
+ chart('overviewIncome','bar',rows.map(row=>row.month),series);
+ chart('actualIncome','bar',rows.map(row=>row.month),series);
 }
 const waltDividendUsd=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'USD',
  minimumFractionDigits:2,maximumFractionDigits:4});
@@ -713,6 +715,8 @@ function waltDividendRow(at,name,amount){
 function renderCombinedIncome(){
  window.renderCapitalMonthlyChange?.();
  const {months,walt_receipts:receiptRows}=state.income;
+ el('incomePageTitle').textContent='Доходность выплат · '+new Date().getFullYear();
+ const incomeYear=String(new Date().getFullYear());
  if(state.payouts?.today)el('waltIncomeDay').max=state.payouts.today;
  const totals=fields=>{
   const amounts=months.flatMap(row=>fields.map(field=>row[field])).filter(value=>value!=null);
@@ -785,7 +789,7 @@ function renderPayouts(report){
 }
 let payoutsRequest=null;
 async function loadPayouts(refresh=false){
- if(state.page!=='income'||payoutsRequest)return;
+ if(!['assets','income','overview'].includes(state.page)||payoutsRequest)return;
  const button=el('payoutRefresh');button.disabled=true;
  payoutsRequest=getJson('/api/analytics/income'+(refresh?'?refresh=true':''));
  try{
