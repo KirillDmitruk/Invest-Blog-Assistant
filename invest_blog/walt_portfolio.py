@@ -856,7 +856,7 @@ class WaltPortfolio:
         contribution_count = 0
         unconverted_count = 0
         ambiguous_count = 0
-        for movement in journal['cash_journal']['movements']:
+        for movement in journal['movements']:
             if movement['kind'] != 'deposit':
                 continue
             if movement.get('transfer_status') == 'matched':
