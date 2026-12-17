@@ -221,6 +221,11 @@
   background: linear-gradient(180deg, #19304b33, #101a2b11);
   border-radius: 12px;
 }
+.capital-contributions { margin-top: 12px; border-top: 3px solid #67dfdf; }
+.capital-contributions .editor-toolbar strong {
+  color: #72e0c2; font-size: 1.15rem; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.capital-contributions .chart { height: 220px; }
 .capital-donut > div { font-variant-numeric: tabular-nums; }
 #page-assets button.capital-legend-item:focus-visible {
   outline: 2px solid var(--capital-accent);
@@ -269,7 +274,8 @@
 .portfolio-privacy[hidden] { display: none; }
 .portfolio-privacy svg { width: 21px; height: 21px; }
 .portfolio-privacy[aria-pressed="false"] .portfolio-eye-slash { display: none; }
-.portfolio-private .chart:has(canvas#history) { visibility: hidden; }
+.portfolio-private .chart:has(canvas#history),
+.portfolio-private .chart:has(canvas#capitalContributionsChart) { visibility: hidden; }
 
 #page-allocation .allocation-hero {
   background: radial-gradient(ellipse at 100% 0%, #47407888, transparent 70%), #1a263b;

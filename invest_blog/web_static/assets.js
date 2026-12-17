@@ -28,6 +28,12 @@
       </div>
       <div class="capital-dashboard-side">
         <div id="capitalDashboardHistory"></div>
+        <section class="card capital-contributions" aria-labelledby="capitalContributionsTitle">
+          <div class="editor-toolbar"><h2 id="capitalContributionsTitle">Пополнения · <span id="capitalContributionsYear">—</span></h2>
+            <strong id="capitalContributionsTotal">— ₽</strong></div>
+          <div class="chart"><canvas id="capitalContributionsChart"></canvas></div>
+          <p class="hint" id="capitalContributionsHint">Загружаем историю пополнений…</p>
+        </section>
         <section class="card capital-goal"><h2>Прогресс по целям</h2>
           <div class="editor-toolbar"><strong>Капитал к концу 2026 года</strong><strong id="capitalGoalPercent">—</strong></div>
           <progress id="capitalGoalProgress" max="100" aria-label="Прогресс к цели по капиталу"></progress>
@@ -249,6 +255,24 @@ op-123,2026-01-15,deposit,1000,RUB,Пополнение</pre>
       ? 'Прочее изменение включает переоценку, изменение курса и операции вне разбивки. Для расчёта подтвердите внешние движения.'
       : 'Доходы и движения показаны за выбранный месяц. Для расчёта остатка нужны снимки на границах периода.');
   }
+  function renderContributions(){
+    const report=state.capital?.contributions;
+    if(!report)return;
+    el('capitalContributionsYear').textContent=String(report.year);
+    el('capitalContributionsTotal').textContent=rub(Number(report.total_rub));
+    chart('capitalContributionsChart','bar',report.months.map(row=>row.month),[
+      {label:'Пополнено, ₽',data:report.months.map(row=>Number(row.amount_rub)||0),
+       backgroundColor:'#67dfdf',borderColor:'#67dfdf'}
+    ]);
+    const notes=[];
+    if(report.fx_usd_rub)notes.push('USD и USDT пересчитаны по сохранённому курсу '+
+      Number(report.fx_usd_rub).toLocaleString('ru-RU')+' ₽.');
+    if(report.ambiguous_count)notes.push('Неоднозначные переводы исключены: '+report.ambiguous_count+'.');
+    if(report.unconverted_count)notes.push('Не пересчитаны операции в других валютах: '+report.unconverted_count+'.');
+    el('capitalContributionsHint').textContent='Внешние пополнения с начала года; переводы между своими счетами исключены.'+
+      (notes.length?' '+notes.join(' '):'');
+  }
+  window.renderCapitalContributions=renderContributions;
   window.renderCapitalMonthlyChange=renderMonthlyChange;
   monthInput.addEventListener('change',renderMonthlyChange);
   flowInput.addEventListener('change',()=>{
@@ -998,7 +1022,7 @@ op-123,2026-01-15,deposit,1000,RUB,Пополнение</pre>
     if(fxSnapshot()===savedFx){el('assetsFxRate').value=data.fx.usd_rub||'';el('assetsFxDate').value=data.fx.as_of||today();fxRevision=data.fx.revision;savedFx=fxSnapshot()}
     el('assetsFxInfo').textContent=data.fx.usd_rub?'Сохранённый курс: '+data.fx.usd_rub+' · '+data.fx.as_of+' · '+(data.fx.source==='cbr'?'Банк России':'ручной ввод'):'Курс ещё не сохранён.';
   }
-  async function refresh(){const request=++loading;try{const result=await getJson('/api/assets/overview');if(request!==loading)return;data=result;render();
+  async function refresh(){const request=++loading;try{const result=await getJson('/api/assets/overview');if(request!==loading)return;data=result;render();renderContributions();
       try{const history=await getJson('/api/assets/history');if(request!==loading)return;table('assetsHistory',['Сохранено','Walt, USD','Общий портфель, ₽'],history.map(r=>[new Date(r.captured_at).toLocaleString('ru-RU'),r.walt.total_usd===null?'Неполная оценка':usd(r.walt.total_usd),r.combined.total_rub===null?'Неполная оценка':rub(Number(r.combined.total_rub))]))}catch{el('assetsHistory').replaceChildren(txt('p','История временно недоступна. Текущие данные сохранены.'))}
     }catch(e){feedback(state.page==='walt'?'waltFeedback':'assetsFeedback','Не удалось обновить данные: '+errorText(e),true);return false}}
   form.onsubmit=async e=>{e.preventDefault();const before=snapshot(),record=selected;const button=el('waltSave');button.disabled=true;
