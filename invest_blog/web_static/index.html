@@ -24,6 +24,8 @@
 .income-legend span::before{content:'';display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:3px;background:var(--series)}
 #waltReceipts .toolbar{gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}
 #incomeMonths{margin-top:12px}
+.contribution-total{font-size:1.35rem;font-variant-numeric:tabular-nums;color:#72e0c2;white-space:nowrap}
+.contribution-card{border-top:3px solid #67dfdf}
 :root{color-scheme:dark;--bg:#090f1c;--panel:#111d2e;--sub:#17273a;--line:#263950;--txt:#e7f1ff;--muted:#8fa4b9;--cyan:#64b9f6;--green:#57ceb2;--orange:#e6b16b;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse 60% 45% at 90% -12%,#143455 0%,transparent 75%),var(--bg);color:var(--txt)}button{font:inherit;cursor:pointer}
 .shell{display:flex;min-height:100vh}.sidebar{width:236px;flex-shrink:0;position:sticky;top:0;height:100vh;padding:28px 15px;background:#0b1625e8;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:28px}
@@ -198,6 +200,7 @@
  <div class="card metric"><div class="name">Получено дивидендов</div><div class="value" id="dividendTotal">—</div><div class="help">Т‑Инвестиции и учтённые начисления Walt</div></div>
  <div class="card wide"><div class="toolbar"><h2><span id="historyYear">Динамика капитала</span></h2><select id="historyScope" aria-label="Какой портфель показать на графике"><option value="combined">Весь капитал</option><option value="tinvest">Т‑Инвестиции</option><option value="walt">Walt</option><option value="cifra">Cifra</option><option value="binance">Binance</option><option value="bybit">Bybit</option><option value="sber">Сбер</option><option value="deposit">Вклад</option><option value="cash">Наличные</option><option value="other">Другие площадки</option></select></div><div class="chart"><canvas id="history"></canvas></div><p class="hint" id="historyHint"></p><div id="historyWarnings"></div></div>
  <div class="card side"><h2>Структура всего портфеля</h2><div class="chart"><canvas id="composition"></canvas></div><p class="hint" id="compositionHint"></p></div>
+ <div class="card full contribution-card"><div class="toolbar"><h2>Пополнения · <span id="contributionYear">этот год</span></h2><strong id="contributionTotal" class="contribution-total">— ₽</strong></div><div class="chart"><canvas id="contributions"></canvas></div><p class="hint" id="contributionHint">Загружаем историю пополнений…</p></div>
  <div class="card half income-source">
   <h2>Купоны и дивиденды · Т‑Инвестиции</h2>
   <div class="toolbar"><h3>Фактические выплаты</h3><button type="button" id="payoutRefresh">Обновить выплаты</button></div>
@@ -648,6 +651,24 @@ function renderOverview(){const a=state.overview,b=state.bonds,c=state.capital;
  el('compositionHint').textContent=c?.total_rub!=null
    ?'Российские и зарубежные активы, криптовалюта, золото и денежные остатки.'
    :'Для структуры нужна полная оценка всех активов.';
+ const contributions=c?.contributions;
+ if(contributions){
+  el('contributionYear').textContent=String(contributions.year);
+  el('contributionTotal').textContent=rub(Number(contributions.total_rub));
+  chart('contributions','bar',contributions.months.map(row=>row.month),[
+   {label:'Пополнено, ₽',data:contributions.months.map(row=>Number(row.amount_rub)||0),
+    backgroundColor:'#67dfdf',borderColor:'#67dfdf'}
+  ]);
+  const notes=[];
+  if(contributions.fx_usd_rub)notes.push('USD/USDT пересчитаны по последнему сохранённому курсу '+num(contributions.fx_usd_rub)+' ₽.');
+  if(contributions.ambiguous_count)notes.push('Не включено неоднозначных переводов: '+contributions.ambiguous_count+'.');
+  if(contributions.unconverted_count)notes.push('Не удалось пересчитать операции в валюте: '+contributions.unconverted_count+'.');
+  el('contributionHint').textContent='Внешние пополнения за год; переводы между своими счетами исключены.'+
+   (notes.length?' '+notes.join(' '):'');
+ }else{
+  el('contributionTotal').textContent='— ₽';
+  el('contributionHint').textContent='История пополнений пока недоступна.';
+ }
  const income=b?.actual_income,months=income?.months||[];
  if(!state.income){
   for(const [id,kind] of [['couponTotal','coupons'],['dividendTotal','dividends']]){

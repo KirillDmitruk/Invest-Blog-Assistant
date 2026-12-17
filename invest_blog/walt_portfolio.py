@@ -823,6 +823,7 @@ class WaltPortfolio:
             monthly_rows = db.execute('''SELECT payload FROM full_portfolio_months
                 WHERE month BETWEEN ? AND ? ORDER BY month''',
                 (first.isoformat()[:7], today.isoformat()[:7])).fetchall()
+            fx_row = db.execute('SELECT usd_rub FROM asset_fx WHERE id=1').fetchone()
         history = {}
         source_history = {}
         for row in rows:
@@ -847,6 +848,46 @@ class WaltPortfolio:
             point = json.loads(row['payload'])
             history.setdefault(point['as_of'], point['capital_rub'])
         history.update({row['day']: row['capital_rub'] for row in daily_rows})
+        # Count only external money entering the portfolio. Matched transfers
+        # between owned accounts are excluded to avoid counting the same cash twice.
+        fx = Decimal(fx_row['usd_rub']) if fx_row and fx_row['usd_rub'] else None
+        contribution_totals = {f'{today.year}-{month:02d}': Decimal(0)
+                               for month in range(1, today.month + 1)}
+        contribution_count = 0
+        unconverted_count = 0
+        ambiguous_count = 0
+        for movement in journal['cash_journal']['movements']:
+            if movement['kind'] != 'deposit':
+                continue
+            if movement.get('transfer_status') == 'matched':
+                continue
+            if movement.get('transfer_status') == 'ambiguous':
+                ambiguous_count += 1
+                continue
+            value = Decimal(movement['amount'])
+            currency = movement['currency'].upper()
+            if currency in ('USD', 'USDT', 'USDC'):
+                if fx is None:
+                    unconverted_count += 1
+                    continue
+                value *= fx
+            elif currency not in ('RUB', 'RUR'):
+                unconverted_count += 1
+                continue
+            month = movement['day'][:7]
+            if month in contribution_totals:
+                contribution_totals[month] += value
+                contribution_count += 1
+        contributions = {
+            'year': today.year,
+            'total_rub': amount(sum(contribution_totals.values(), Decimal(0))),
+            'months': [{'month': month, 'amount_rub': amount(value)}
+                       for month, value in contribution_totals.items()],
+            'operations_count': contribution_count,
+            'unconverted_count': unconverted_count,
+            'ambiguous_count': ambiguous_count,
+            'fx_usd_rub': str(fx) if fx else None,
+        }
         baseline = config['baseline_period']
         baseline = {'day': baseline + '-01', 'total': config['baseline_rub']} if (
             baseline and baseline.startswith(f'{today.year}-') and baseline <= today.isoformat()[:7]
@@ -860,7 +901,8 @@ class WaltPortfolio:
                 source: [{'day': day, 'total': value} for day, value in sorted(points.items())]
                 for source, points in source_history.items()
             },
-            'baseline': baseline, 'warnings': summary['warnings'], 'cash_journal': journal, 'confirmed_flows': flows,
+            'baseline': baseline, 'warnings': summary['warnings'], 'cash_journal': journal,
+            'contributions': contributions, 'confirmed_flows': flows,
         }
 
 
