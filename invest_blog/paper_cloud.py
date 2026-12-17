@@ -82,7 +82,8 @@ def recover_position_history(engine,market,now,window_seconds=8*3600):
             raise ValueError('Incomplete public minute history during PAPER recovery')
         funding_start=int(funding_until//3600*3600)
         items=market.get('fundings',{'market_id':int(key),'resolution':'1h','start_timestamp':funding_start,
-            'end_timestamp':end,'count_back':12}).get('fundings',[])
+            # The public endpoint treats end_timestamp as exclusive at exact hour boundaries.
+            'end_timestamp':end+1,'count_back':12}).get('fundings',[])
         fundings=[];seen=set()
         for item in items:
             stamp=int(item['timestamp']);value=num(item['value'])
